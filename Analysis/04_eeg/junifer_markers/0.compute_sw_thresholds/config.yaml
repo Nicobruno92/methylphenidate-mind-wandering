@@ -1,0 +1,60 @@
+# =============================================================================
+# Step 0 — Per-subject PTP thresholds for slow-wave detection
+# =============================================================================
+# Computes a per-subject, per-channel peak-to-peak amplitude threshold from the
+# Placebo (Control) session of each subject. The output CSV is consumed by the
+# SlowWavesDetection marker via `ptp_thresholds_path` in step 1, replicating
+# Andrillon 2021 / Pinggal 2022 (threshold from reference condition, fixed
+# across all sessions).
+#
+# Reads paths relative to the repo root resolved via git.
+
+project:
+  derivatives_dir: "data/derivatives"
+  blinding_file: "data/data_collection/blinding.csv"
+  output_csv: "data/features/sw_thresholds/placebo_sw_thresholds.csv"
+
+# Tasks to pool waves from when computing the per-subject distribution.
+# Both SART tasks happen on the same session day, so pooling preserves the
+# session-level scope used in the literature.
+tasks:
+  - "sartauditiva"
+  - "sartvisual"
+
+epoch_desc: "sleep"
+
+# =============================================================================
+# Detection parameters — MUST match those used in step 1 (config_sleep.yaml)
+# =============================================================================
+detection:
+  method: "custom"           # zero-crossing + Chebyshev II, Andrillon-style
+  freq_sw: [1.0, 10.0]       # bandpass [1, 10] Hz (paper)
+  amp_ptp_initial: 15.0      # initial PTP cutoff during detection (µV)
+  reference_channels: ["TP9", "TP10"]
+
+# =============================================================================
+# Post-detection filters — MUST match step 1 too
+# =============================================================================
+filters:
+  freq_threshold: 7.0        # discard waves with frequency > 7 Hz
+  artifact_threshold: 75.0   # discard waves with positive peak >= 75 µV
+  # max_ptp_amplitude effectively disabled (set to 1e5). Pinggal/Andrillon do
+  # NOT define a "PTP > X µV cap" — they only require: (a) positive peak < 75 µV,
+  # and (b) wave not within ±1 s of any sample |amp| > 150 µV. Both rules are
+  # already applied above. A wave with PTP ≈ 180 µV whose individual peaks fit
+  # the artifact rules is a legitimate large slow wave and should be kept.
+  max_ptp_amplitude: 100000.0
+  # Pinggal 2022 / Andrillon 2021 proximity rule: drop waves whose center
+  # falls within ± proximity_window seconds of any sample where the
+  # bandpassed, re-referenced signal exceeds proximity_amplitude (µV).
+  # MUST match the same parameters in step 1's config_sleep.yaml.
+  proximity_amplitude: 150.0
+  proximity_window: 1.0
+
+# Percentile of PTP used to define the "high-amplitude" cutoff (paper: 90)
+percentile: 90.0
+
+# =============================================================================
+# Subject filter (null = all subjects from blinding file)
+# =============================================================================
+subjects: null

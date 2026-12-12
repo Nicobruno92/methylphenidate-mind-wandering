@@ -1,0 +1,295 @@
+# Wandering Mind Evoked Epochs Pipeline - With Baseline Correction
+# Processes evoked epochs (desc-evoked) which have baseline period [-0.2, 0]
+# Supports sessions (a, b) and tasks (sartauditiva, sartvisual)
+# Outputs features to BIDS-structured features directory
+
+with:
+  - junifer_eeg
+  - sart_datagrabber_picnic
+workdir: .
+
+datagrabber:
+  kind: PatternDataGrabber
+  patterns:
+    EEG:
+      # Pattern includes session: sub-XX/ses-X/eeg/sub-XX_ses-X_task-X_desc-X_epo.fif
+      pattern: '{subject}/{session}/eeg/{subject}_{session}_task-{task}_desc-{desc}_epo.fif'
+      space: native
+  replacements: [subject, session, task, desc]
+  types:
+    - EEG
+  # Wandering Mind derivatives directory
+  datadir: <PATH_TO_REPO>/data/derivatives
+
+datareader:
+  kind: SARTDataReader
+  preserve_annotations: true
+  extract_behavioral_params: true
+  channel_selection: eeg    # Keep only EEG channels, drop stimulus channels
+  types:
+    - EEG
+
+storage:
+  kind: HDF5FeatureStorage
+  # With single_output: false, creates individual files per element
+  # Pattern: element_{subject}_{session}_{task}_evoked_markers.h5
+  uri: <PATH_TO_REPO>/data/features/junifer/markers.h5
+  single_output: false
+  
+markers:
+  # ========================================
+  # 1. SPECTRAL ANALYSIS: Absolute Power (dB)
+  # ========================================
+  - kind: SpectralPowerBands
+    name: psd_bands
+    bands:
+      delta: [1.0, 4.0]
+      theta: [4.0, 8.0]
+      alpha: [8.0, 12.0]
+      beta: [12.0, 25.0]
+      gamma: [30.0, 45.0]
+    normalize: false
+    dB: true
+    n_fft: 1024
+    n_per_seg: 512
+    n_overlap: 256
+    trial_method: null
+    on: EEG
+
+  # ========================================
+  # 2. SPECTRAL ANALYSIS: Relative Power (normalized)
+  # ========================================
+  - kind: SpectralPowerBands
+    name: psd_relative
+    bands:
+      delta: [1.0, 4.0]
+      theta: [4.0, 8.0]
+      alpha: [8.0, 12.0]
+      beta: [12.0, 25.0]
+      gamma: [30.0, 45.0]
+    normalize: true
+    dB: false
+    n_fft: 1024
+    n_per_seg: 512
+    n_overlap: 256 
+    trial_method: null
+    on: EEG
+
+  # ========================================
+  # 4. CONNECTIVITY: Weighted Symbolic Mutual Information
+  # ========================================
+  - kind: SymbolicMutualInformation
+    name: wsmi_theta
+    tmin:
+    tmax:
+    kernel: 3
+    taus: [8]
+    weighted: true
+    csd: true
+    on: EEG
+  
+  - kind: SymbolicMutualInformation
+    name: wsmi_alpha
+    tmin:
+    tmax:
+    kernel: 3
+    taus: [4]
+    weighted: true
+    csd: true
+    on: EEG
+
+  - kind: SymbolicMutualInformation
+    name: wsmi_beta
+    tmin:
+    tmax:
+    kernel: 3
+    taus: [2]
+    weighted: true
+    csd: true
+    on: EEG
+  
+  - kind: SymbolicMutualInformation
+    name: wsmi_gamma
+    tmin:
+    tmax:
+    kernel: 3
+    taus: [1]
+    weighted: true
+    csd: true
+    on: EEG
+
+  # ========================================
+  # 5. INFORMATION THEORY: Permutation Entropy
+  # ========================================
+  - kind: PermutationEntropy
+    name: PE_theta
+    kernel: 3
+    taus: [8]
+    trial_method: null
+    on: EEG
+
+  - kind: PermutationEntropy
+    name: PE_alpha
+    kernel: 3
+    taus: [4]
+    trial_method: null
+    on: EEG
+
+  - kind: PermutationEntropy
+    name: PE_beta
+    kernel: 3
+    taus: [2]
+    trial_method: null
+    on: EEG
+
+  - kind: PermutationEntropy
+    name: PE_gamma
+    kernel: 3
+    taus: [1]
+    trial_method: null
+    on: EEG
+
+  # ========================================
+  # 6. INFORMATION THEORY: Kolmogorov Complexity
+  # ========================================
+  - kind: KolmogorovComplexity
+    name: kolmogorov_complexity
+    trial_method: null
+    on: EEG
+
+  # ========================================
+  # 7. TIME-LOCKED TOPOGRAPHIES: ERP Analysis
+  # ========================================
+  # Marcadores divididos por modalidad sensorial.
+  # Se computan para todas las épocas; en stats se usa el correcto por tarea
+  # (_visual → sartvisual; _auditory → sartauditiva).
+  #
+  # Visual: P1/N1/P2 occipital (V1/V2, ~80–250 ms)
+  # Auditivo: P1/N1/P2 fronto-central/vertex (~40–220 ms)
+  # P3a/P3b: cognitivos, mismas ROIs por modalidad pero ventanas ligeramente distintas
+
+  # --- VISUAL early components (sartvisual) ---
+  - kind: TimeLockedTopography
+    name: P1_visual
+    tmin: 0.080
+    tmax: 0.130
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  - kind: TimeLockedTopography
+    name: N1_visual
+    tmin: 0.140
+    tmax: 0.200
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  - kind: TimeLockedTopography
+    name: P2_visual
+    tmin: 0.175
+    tmax: 0.250
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  # --- AUDITORY early components (sartauditiva) ---
+  # P1 auditivo: vertex (Cz), 40–80 ms
+  - kind: TimeLockedTopography
+    name: P1_auditory
+    tmin: 0.040
+    tmax: 0.080
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  # N1 auditivo: fronto-central, 80–120 ms
+  - kind: TimeLockedTopography
+    name: N1_auditory
+    tmin: 0.080
+    tmax: 0.120
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  # P2 auditivo: fronto-central, 170–220 ms
+  - kind: TimeLockedTopography
+    name: P2_auditory
+    tmin: 0.170
+    tmax: 0.220
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  # --- LATE cognitive components (ambas modalidades) ---
+  # P3a: orientación atencional automática; endógeno, topografía frontocentral independiente de modalidad
+  # Ventana cubre rango auditivo (250–370) y visual (280–400): 250–400 ms
+  - kind: TimeLockedTopography
+    name: P3a
+    tmin: 0.250
+    tmax: 0.400
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+  # P3b: actualización WM / target detection (Bozhilova, Smallwood, Cooper, Wang)
+  # Operacionalización del "P3" preregistrado (Smallwood 2008, Kam 2011)
+  # Ventana cubre rango auditivo (300–550) y visual (350–600): 300–600 ms
+  - kind: TimeLockedTopography
+    name: P3b
+    tmin: 0.300
+    tmax: 0.600
+    baseline: [-0.2, 0]
+    reference: ["TP9", "TP10"]
+    trial_method: null
+    on: EEG
+
+   # ========================================
+  # PSD SUMMARY MARKERS (3 total: #12-14)
+  # ========================================
+  # Per-channel spectral summaries
+  - kind: PowerSpectralDensitySummary
+    name: msf
+    percentile: 0.5
+    tmin: null
+    tmax: 0.6
+    fmin: 1.0
+    fmax: 45.0
+    n_fft: 4096
+    n_overlap: 100
+    n_per_seg: 128
+    channel_method: null  # No ROI aggregation
+    on: EEG
+
+  - kind: PowerSpectralDensitySummary
+    name: sef90
+    percentile: 0.9
+    tmin: null
+    tmax: 0.6
+    fmin: 1.0
+    fmax: 45.0
+    n_fft: 4096
+    n_overlap: 100
+    n_per_seg: 128
+    channel_method: null
+    on: EEG
+
+  - kind: PowerSpectralDensitySummary
+    name: sef95
+    percentile: 0.95
+    tmin: null
+    tmax: 0.6
+    fmin: 1.0
+    fmax: 45.0
+    n_fft: 4096
+    n_overlap: 100
+    n_per_seg: 128
+    channel_method: null
+    on: EEG

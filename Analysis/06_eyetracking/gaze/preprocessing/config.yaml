@@ -1,0 +1,347 @@
+# =============================================================================
+# Gaze Preprocessing Pipeline — Wandering Mind Study
+# =============================================================================
+#
+# All paths are relative to the location of this config file.
+# =============================================================================
+
+project:
+  data_root:          "../../../../results"           # harmonized .fif input
+  derivatives_root:   "../../../../data/derivatives"  # Feather output
+  results_root:       "../../../../results"           # calibration .txt files
+  overwrite: true
+
+  # Screen parameters  (from 01_experiment/exp_params.py)
+  screen_width:        1920      # px
+  screen_height:       1080      # px
+  screen_width_cm:     34.5      # physical screen width (cm)
+  screen_distance_cm:  60.0      # participant–screen distance (cm)
+
+# Auto-discovery: leave empty to process everything found under data_root.
+subjects: []
+sessions: []
+
+tasks:
+  - sartvisual
+  - sartauditiva
+skip_tasks:
+  - narrative
+  - resting
+
+# -----------------------------------------------------------------------------
+# Eye selection  (MNE channel names in the harmonized .fif)
+#
+# Controls which gaze coordinates feed into blink detection / REMoDNaV.
+# Mirrors the pupil pipeline's eye-selection rule so gaze and pupil features
+# can be derived from the same eye when a monocular signal is preferred.
+#
+# Modes:
+#   "binocular"   — Gazepoint GP3 firmware-combined BPOGX/BPOGY (default).
+#                   Both LPV and RPV validity flags are OR'd downstream.
+#   "min_missing" — Pick per recording the eye with fewer missing samples,
+#                   where "missing" = validity flag == 0  OR  coordinates
+#                   outside [0, 1].  Same convention as the pupil pipeline.
+#                   selected_eye and left/right_pct_missing are persisted in
+#                   the QA report and metadata.
+#   "left"        — Force LPOGX/LPOGY (uses LPV for validity).
+#   "right"       — Force RPOGX/RPOGY (uses RPV for validity).
+#
+# !!! WARNING — dataset-specific caveat (Wandering Mind GP3 recordings):
+# In the harmonized .fif files of this study, only BPOGX/BPOGY carry valid
+# screen-coordinate gaze in [0, 1].  LPOGX/LPOGY and RPOGX/RPOGY are clamped
+# to a tiny range near (0, 0) (LPOGX max ≈ 0.04, RPOGX max ≈ 0.05 across
+# every subject inspected on 2026-04-29), suggesting the GP3 was not
+# configured to export per-eye screen-coordinate gaze in this study (the
+# 'deg' label in the data_harmonization mapping is consistent with these
+# channels carrying eye angle in radians rather than POG fractions).
+# Empirically, mode="min_missing" / "left" / "right" produces fixations
+# with xAvg < 50 px on a 1920-px screen and ~1.6 s mean fixation duration —
+# scientifically unusable.  Keep mode="binocular" unless the harmonization
+# is upgraded to populate LPOG/RPOG with real screen-coordinate gaze.
+# -----------------------------------------------------------------------------
+eye_selection:
+  mode: "binocular"
+
+  binocular:
+    x: "BPOGX"
+    y: "BPOGY"
+  left:
+    x: "LPOGX"
+    y: "LPOGY"
+    validity: "LPV"   # GP3 tracks pupil and gaze together per eye, so the
+                      # pupil validity flag doubles as the per-eye gaze
+                      # validity flag.
+  right:
+    x: "RPOGX"
+    y: "RPOGY"
+    validity: "RPV"
+
+# -----------------------------------------------------------------------------
+# Pupil diameter channels  — used for blink detection (mirrors pupil pipeline)
+# Blinks are detected where LPD/RPD == 0 (eye closed, pupil invisible).
+# missing_threshold: values below this are treated as 0 (MNE resampling smear)
+# -----------------------------------------------------------------------------
+pupil_channels:
+  left:              "LPD"   # left pupil diameter
+  right:             "RPD"   # right pupil diameter
+  missing_threshold: 5.0     # same default as pupil preprocessing pipeline
+
+# Blink hardware channels — BKID/BKDUR from the Gazepoint GP3.
+# NOTE: these channels are known to be corrupted in the current recordings.
+# Blink detection therefore uses LPV/RPV validity flags + coordinate dropout
+# instead (see detect_gaze_blinks_from_validity in mne_to_pyxations.py).
+blink_channels:
+  id:  "BKID"    # integer incrementing at each new blink
+  dur: "BKDUR"   # cumulative blink duration within the current blink (s)
+
+# -----------------------------------------------------------------------------
+# REMoDNaV eye-movement detection
+#
+# REMoDNaV is a velocity-based algorithm extending Nyström & Holmqvist (2010).
+# It operates on pixel-space gaze and produces fixation + saccade DataFrames.
+# Visual-angle conversion uses screen_width_cm, screen_distance_cm, screen_width.
+#
+# Parameters:
+#   min_fix_dur    : minimum fixation duration (seconds)
+#   sac_max_vel    : maximum saccade peak velocity (deg/s)
+#   fix_max_amp    : maximum fixation displacement amplitude (deg)
+#   max_pso_dur    : post-saccadic oscillation window (s)
+#   savgol_length  : Savitzky-Golay smoother length (fraction of 1 s)
+#   drop_fix_from_blink : drop fixations not preceded by a detected saccade
+# -----------------------------------------------------------------------------
+remodnav:
+  # -------------------------------------------------------------------------
+  # Master switch.  REMoDNaV is the velocity-based detector kept for the
+  # preregistered sensitivity analysis (Stage 2 with detector="remodnav").
+  # In the primary I-DT path Stage 2 replaces fix/sacc with I-DT output at
+  # feature time, so REMoDNaV results are unused — set ``run: false`` to
+  # skip the ~30 s/session compute and write empty fix/sacc Feather files.
+  # Set ``run: true`` only when refreshing sensitivity-analysis outputs.
+  # -------------------------------------------------------------------------
+  run: false
+
+  # -------------------------------------------------------------------------
+  # Named detection profiles — select one via `active_profile`.  Named
+  # profiles exist so the same recordings can be re-run with a stricter or
+  # more permissive detector as a preregistered sensitivity analysis
+  # (audit P2.13): the "permissive" profile keeps coverage of long drift
+  # fixations typical of GP3 recordings, while "strict" applies defaults
+  # closer to the REMoDNaV paper for EyeLink-quality data.
+  #
+  # The base keys below are the fallback; any key listed under the active
+  # profile overrides the base (per-key merge).
+  # -------------------------------------------------------------------------
+  active_profile: "permissive"
+
+  profiles:
+    # Current behaviour: tuned for Gazepoint GP3 consumer-grade data with
+    # ~0.5–1° calibration error.  Restores ~80% valid-signal coverage that
+    # the REMoDNaV default (fix_max_amp=1.5°) would fragment to ~22%.
+    permissive:
+      fix_max_amp:  4.0        # deg — max within-fixation drift
+      sac_max_vel:  1500.0     # deg/s — allow fast natural saccades
+
+    # Closer to REMoDNaV defaults (Dar et al. 2021) for reviewer-requested
+    # sensitivity analysis.  Expect lower fixation count but cleaner events
+    # because the detector rejects drifty segments as "unknown".
+    strict:
+      fix_max_amp:  1.5        # deg — REMoDNaV / EyeLink-tuned default
+      sac_max_vel:  1000.0     # deg/s — paper default
+
+  # -------------------------------------------------------------------------
+  # Base parameters (shared across profiles unless overridden above).
+  # -------------------------------------------------------------------------
+  min_fix_dur:          0.05    # 50 ms  — standard minimum for screen tasks
+  sac_max_vel:       1500.0     # deg/s  — base; profiles may override
+  fix_max_amp:          4.0     # deg    — base; profiles may override
+  max_pso_dur:          0.04    # post-saccadic oscillation window (s)
+  drop_fix_from_blink:  false   # Segmented REMoDNaV already excludes blink /
+                                #   tracking-loss windows at the segment boundary;
+                                #   applying this filter would additionally drop
+                                #   the first fixation of every contiguous valid
+                                #   segment (since it lacks a preceding saccade),
+                                #   which is a real fixation, not a blink artefact.
+  savgol_length:        0.19    # fraction of 1 s
+
+  # Segmented REMoDNaV (run per contiguous valid signal segment).
+  # Tracking-loss windows (>blink.max_blink_ms) mask X / Y to NaN; running
+  # REMoDNaV across NaN/valid boundaries injects artificial velocity spikes
+  # that corrupt the velocity-based detector.  We therefore split the session
+  # into contiguous valid segments and run REMoDNaV separately on each.
+  # min_segment_duration_s : skip segments shorter than this — too few samples
+  #                          for the Savitzky-Golay smoother to initialise.
+  #                          1.0 s ≈ 60 samples, well above the 11-sample
+  #                          savgol window; using 5 s skips most SART trials,
+  #                          which are ~1 s long and get cut by blinks.
+  min_segment_duration_s:  1.0   # seconds
+
+# -----------------------------------------------------------------------------
+# Step 1.5 — Velocity-based outlier detection
+#
+# After blink interpolation the signal may still contain within-bounds samples
+# with implausible instantaneous velocity (tracker instability, frame jitter).
+# Samples whose single-frame Euclidean velocity exceeds max_velocity_deg_s are
+# flagged as velocity_outlier=True and linearly interpolated over — REMoDNaV
+# then never sees those samples.
+#
+# Parameters:
+#   max_velocity_deg_s : physiological ceiling (deg/s); default 1000 is above
+#                        the fastest human saccade (~700 deg/s) but well below
+#                        typical GP3 tracker-noise spikes (10 000+ deg/s)
+#   min_duration_ms    : keep clusters ≥ this duration; 0 = keep even
+#                        single-sample spikes (recommended for GP3 noise)
+#   merge_gap_ms       : merge neighbouring clusters separated by < this gap
+#   pad_ms             : extend each cluster on both sides (boundary smear)
+# -----------------------------------------------------------------------------
+velocity_filter:
+  max_velocity_deg_s: 1000.0   # deg/s  — above max realistic saccade velocity
+  min_duration_ms:       0.0   # ms     — keep single-sample spikes
+  merge_gap_ms:         25.0   # ms     — merge bursts within ~1.5 samples
+  pad_ms:                8.0   # ms     — ~0.5 sample pad at 60 Hz
+  # Running-median smoother applied to the velocity trace before thresholding
+  # (audit B3).  Suppresses isolated single-sample tracker-noise spikes that
+  # would otherwise register as (real-looking) outliers.  Set to 1 to disable.
+  median_window:          3    # samples (must be odd)
+  # Minimum number of consecutive flagged samples required to register as an
+  # outlier event — 2 lets us drop post-smoothing singletons while keeping
+  # genuine tracker instability clusters.
+  min_run_length:         2    # samples
+
+# -----------------------------------------------------------------------------
+# Step 1 blink pipeline  (validity + coord-dropout parameters)
+#
+# Parameters consumed by detect_gaze_blinks_from_validity (mne_to_pyxations.py).
+# Detection sources OR'd into the invalid-sample mask:
+#   1. Per-eye Gazepoint validity flags (LPV / RPV; selected via eye_selection.mode).
+#   2. Coordinate dropout: gaze normalized X/Y outside [0, 1], or the (0,0)
+#      firmware placeholder pattern.
+# Contiguous invalid runs are then merged and partitioned by duration into
+# blinks (interpolated linearly) and tracking_loss (X/Y → NaN).
+#
+#   min_duration_ms   : discard invalid runs shorter than this (noise spikes)
+#   merge_distance_ms : merge invalid runs separated by less than this gap (ms)
+#   interp_type       : currently fixed to 'linear' for blink interpolation
+# -----------------------------------------------------------------------------
+blink:
+  # Reconciled with proposal §1.4 (audit P2.16): physiological human blinks
+  # typically last 75–500 ms.  Events below the lower bound are noise spikes;
+  # events above the upper bound are better classified as tracking loss than
+  # blinks and are masked to NaN (preprocessing step 1 → tracking_loss_df).
+  min_duration_ms:    75.0   # ms  — minimum physiological blink (proposal §1.4)
+  merge_distance_ms:  75.0   # ms  — merge blinks < 75 ms apart (≈4.5 samples @ 60 Hz)
+  max_blink_ms:      500.0   # ms  — above → tracking loss, not a blink (proposal §1.4)
+  interp_type:       linear  #     — linear interpolation over blink windows
+  pad_ms:            50.0    # ms  — extend each blink window on both sides to capture
+                             #       partial-eyelid-occlusion samples (Gazepoint GP3
+                             #       outputs valid [0,1] but bottom-biased coordinates
+                             #       at blink onset/offset).  Set to 0 to disable.
+  max_anchor_distance_ms: 300.0  # ms — maximum allowed distance between the bracketing
+                                 #      valid anchors of a blink window.  When a blink
+                                 #      touches tracking loss (or a much longer invalid
+                                 #      run merged in) the nearest valid samples on
+                                 #      either side can sit hundreds of ms apart, and
+                                 #      np.interp produces an unreliable straight line.
+                                 #      Such blinks are promoted to tracking_loss — X/Y
+                                 #      are set to NaN rather than filled with a guess.
+                                 #      300 ms ≈ 18 samples @ 60 Hz; tighten for stricter
+                                 #      feature quality or loosen if too many blinks
+                                 #      are being promoted in well-tracked recordings.
+
+# -----------------------------------------------------------------------------
+# Trial segmentation  (EVOKED epoch — go/nogo digit-locked, ~2 s)
+#
+# Sessions are divided into individual SART trials (go / nogo).
+# Each trial starts at its digit onset and ends 1 ms before the next
+# event (next digit or thought probe).  The full trial_type string
+# (e.g. "go/correct/probe-2/trial-5/distance-3/ONTASK/…") is stored as
+# trial_label for downstream filtering and feature aggregation.
+#
+# This is the FIRST half of the dual marker pipeline (evoked path).
+# -----------------------------------------------------------------------------
+trials:
+  prefixes:
+    - "go/"
+    - "nogo/"
+  max_duration_ms: 3000    # fallback duration when no subsequent event exists
+
+# -----------------------------------------------------------------------------
+# Probe state-epoch  (STATE epoch — THOUGHT_PROBE-locked, continuous)
+#
+# Each THOUGHT_PROBE event defines a single continuous pre-probe analysis
+# window of ``state_window_s`` seconds.  Window bounds are written to
+# ``*_desc-state_probes.tsv`` and every sample / fixation / saccade / blink
+# is tagged with ``probe_state_id`` indicating which probe's pre-window it
+# belongs to (or NaN when outside every window).
+#
+# The state epoch is the SECOND half of the dual marker pipeline.  It is
+# computed directly from the raw timeline — the inter-trial intervals
+# (gaps between go/nogo digits) are INCLUDED, unlike the evoked path.
+#
+# state_window_s is the preregistered 12.0 s; do not lower without a
+# methodological reason and an updated preregistration.
+# -----------------------------------------------------------------------------
+probes:
+  label_prefix:   "THOUGHT_PROBE"
+  state_window_s: 12.0     # preregistered pre-probe window duration (seconds)
+
+# =============================================================================
+# QA AUDIT THRESHOLDS  (consumed by gaze_qa_audit.py)
+# Thresholds calibrated against the full dataset distribution
+# (N=138 sessions; see Analysis/06_eyetracking/gaze/preprocessing/gaze_qa_audit.py).
+#
+# Fail thresholds (recording flagged as failed):
+#   high_bad_samples   : bad_samples_pct > max_bad_samples_pct
+#   poor_calibration   : calib_ave_error_px > max_calib_error_px
+#   low_events         : n_events < min_n_events (truncated / failed session)
+#   flat_gaze          : valid-sample std of X or Y < threshold
+#                        (tracker frozen / participant never moved eyes;
+#                         normal minimum observed: x_std=0.007, y_std=0.018)
+#
+# Warn-only thresholds (flagged but not excluded):
+#   moderate_bad_samples  : bad_samples_pct in [warn_bad_samples_pct, max_bad_samples_pct]
+#   moderate_calibration  : calib_ave_error_px in [warn_calib_error_px, max_calib_error_px]
+#
+# Threshold rationale (updated after literature review):
+#   bad_samples: GP3 dataset p50=27%, p75=38%, p90=46%, p95=63%.
+#     Literature consensus for adult cognitive tasks: >20% exclusion (strict),
+#     up to 45–50% for liberal/exploratory designs.  50% adopted as the most
+#     liberal defensible threshold for a consumer-grade tracker; recordings
+#     with <50% valid samples leave insufficient signal for fixation/saccade
+#     analysis.  Previous threshold (70%) had no literature support.
+#     Warn set at 30% (~p50), flagging recordings below the typical GP3 median.
+#   calibration: GP3 dataset p50=22px (0.4°), p75=36px (0.6°), p90=116px (2.0°).
+#     Literature standard: >1° warrants exclusion in cognitive tasks.
+#     100px = 1.72° adopted as fail threshold — more permissive than 1° but
+#     appropriate for a consumer-grade tracker without chin-rest.
+#     Previous fail threshold (200px = 3.43°) had no literature support.
+#     Warn set at 60px ≈ 1.1°, capturing recordings above the 1° standard.
+# =============================================================================
+qa_audit:
+  # Bad-sample ceiling (out-of-screen + tracking loss combined).
+  # Dataset: p50=27%, p75=38%, p90=46%, p95=63%, max=100%.
+  # Lowered from 70% (no literature support) to 50% (most liberal standard).
+  max_bad_samples_pct:  50.0   # → fail: high_bad_samples
+  warn_bad_samples_pct: 30.0   # → warn: moderate_bad_samples
+
+  # Calibration error ceiling (Gazepoint ave_error_px from *_calib.json).
+  # Dataset: p50=22px (0.4°), p75=36px (0.6°), p90=116px (2.0°), p95=244px.
+  # 100 px = 1.72° at 60 cm viewing distance (screen: 1920px / 34.5 cm).
+  # Lowered from 200px (3.43°, no literature support) to 100px (1.72°).
+  max_calib_error_px:  100.0   # → fail: poor_calibration
+  warn_calib_error_px:  60.0   # → warn: moderate_calibration  (≈1.1°)
+
+  # Minimum BIDS events expected in a valid recording.
+  min_n_events: 100             # → fail: low_events
+
+  # Flat-gaze check: minimum std of valid (non-bad) gaze X / Y coordinates.
+  # Coordinates are normalized (0–1); screen width=1920, height=1080.
+  # Normal range: x_std ≈ 0.010–0.025, y_std ≈ 0.018–0.040.
+  # Minimum observed in dataset: x_std=0.007, y_std=0.018.
+  # Thresholds set well below minimum observed to catch only truly frozen signals.
+  flat_gaze_min_x_std: 0.003   # → fail: flat_gaze (combined X or Y trigger)
+  flat_gaze_min_y_std: 0.008
+
+  # Minimum % of valid samples required to compute a meaningful std.
+  flat_gaze_min_valid_pct: 20.0
+
+verbose: true

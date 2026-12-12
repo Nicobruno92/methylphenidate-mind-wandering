@@ -1,0 +1,206 @@
+# =============================================================================
+# WANDERING MIND — GAZE FEATURE EXTRACTION (MARKERS) CONFIGURATION
+# =============================================================================
+# Input : pyxations Feather files from data/derivatives/sub-XX/ses-Y/gaze/
+#         (produced by Stage 1 — gaze_preprocessing.py)
+# Output: feature TSV files in data/features/sub-XX/ses-Y/gaze/
+#
+# No eye-movement detection is performed here — fixations, saccades, and
+# hardware blinks are all pre-computed by Stage 1 using REMoDNaV + Gazepoint.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# PROJECT SETTINGS
+# -----------------------------------------------------------------------------
+project:
+  derivatives_root: "../../../../data/derivatives"  # Feather input (Stage 1 output)
+  features_root:    "../../../../data/features"      # TSV output
+  overwrite: true
+
+# -----------------------------------------------------------------------------
+# SUBJECTS / SESSIONS / TASKS
+# -----------------------------------------------------------------------------
+subjects: null   # null = auto-discover from derivatives_root
+sessions: null
+tasks:
+  - "sartvisual"
+  - "sartauditiva"
+skip_tasks:
+  - "narrative"
+  - "resting"
+
+# -----------------------------------------------------------------------------
+# DUAL MARKER PIPELINE — epoch types
+#
+# Both epoch types run side-by-side; each emits its own output table.  Toggle
+# them independently with the ``enabled`` flags.
+#
+# evoked  (trial-locked, ~2 s per SART digit) — go/nogo digit-locked
+#   - One row per digit presentation in *_desc-trials_features.tsv.
+#   - Features computed within the per-trial sample window (tSample min–max
+#     for that trial_number).  Fixations / saccades / blinks that span
+#     multiple short trials are selected by temporal overlap and clipped to
+#     the trial window so each trial receives its within-trial event duration.
+#   - Per-probe summaries (mean / trimmean across last N go-trials) are
+#     written to *_desc-probes_features.tsv via aggregate_by_probe (see
+#     AGGREGATION).  Captures trial-by-trial dynamics.
+#
+# state   (THOUGHT_PROBE-locked, continuous pre-probe window)
+#   - One row per probe in *_desc-state_features.tsv.
+#   - Window boundaries (state_tmin_ms..state_tmax_ms) are read from the
+#     *_desc-state_probes.tsv companion written by Stage 1
+#     (gaze/preprocessing).  The window length is fixed at preprocessing
+#     time by ``probes.state_window_s`` in preprocessing/config.yaml — the
+#     preregistered value is 12.0 s.  This config does NOT redefine it.
+#   - Features computed in a SINGLE pass over the continuous pre-probe
+#     sample stream — inter-trial intervals between SART digits are
+#     INCLUDED.  This is the correct source for proportion-style metrics
+#     such as ``fixation_location_rate = N_inside / N_total`` over the
+#     whole epoch.
+#   - Independent of trial_number / per-trial aggregation.
+# -----------------------------------------------------------------------------
+epochs:
+  evoked:
+    enabled:        true
+    label_prefixes: ["go/", "nogo/"]    # trial_type prefixes that mark trial onset
+  state:
+    enabled:        true                # compute *_desc-state_features.tsv
+
+# -----------------------------------------------------------------------------
+# FEATURES
+# Central ROI for fixation_location_rate.
+# Expressed as normalized screen fraction: [x_min, y_min, x_max, y_max]
+# The default covers the central ~40% × 50% of the screen where the digit
+# stimulus is presented.
+# -----------------------------------------------------------------------------
+features:
+  # Kanizsa figure AOI — central region of the screen where the illusory figure
+  # is displayed during SART.  Coordinates are normalized screen fractions
+  # [x_min, y_min, x_max, y_max].  Fixations inside vs outside this AOI are
+  # counted separately in fixation_location_rate (see feature_extraction.py).
+  # Derived from 01_experiment/exp_params.py: display_size=(1920, 1080),
+  # stimulus centred at (0.5, 0.5), Kanizsa figure covers ~400×400 px.
+  central_roi: [0.40, 0.30, 0.60, 0.70]
+
+  # Blink-edge artefact filter — the Gazepoint GP3 outputs valid-range coordinates
+  # (within [0,1]) during partial eyelid closure at blink onset/offset.  These
+  # artefactual positions cluster near the bottom of the screen (yAvg_norm > 0.80)
+  # and bias the interpolation endpoints used by the blink interpolation step.
+  # REMoDNaV then classifies them as fixations at the bottom of the screen.
+  # Fixations with yAvg_norm above this threshold are excluded before computing
+  # features and before writing the labeled fixations TSV.
+  # Set to 1.0 to disable the filter.
+  fixation_y_max_norm: 0.85
+
+  # Hardware-blink pad for fixation-overlap exclusion (proposal §1.9).
+  # Fixations whose [tStart, tEnd] window overlaps a blink padded by
+  # ±hardware_blink_pad_ms are flagged (bad_fixation_n) and excluded from
+  # fixation-based features.  This is SEPARATE from the preprocessing blink
+  # interpolation pad (gaze/preprocessing/config.yaml → blink.pad_ms), which
+  # controls the window that gets interpolated; this pad is only used at
+  # feature time and does not change the sample-level data.
+  hardware_blink_pad_ms: 100
+
+  # Fixation detector choice.
+  #   "idt"       – Salvucci & Goldberg (2000) I-DT (dispersion-threshold)
+  #                 run on-the-fly from the samples table.  PRIMARY detector
+  #                 per preregistration ("We will cluster the raw gaze points
+  #                 into fixations using the Dispersion-Threshold Identification
+  #                 algorithm").  Outputs go to *_desc-{trials,probes,state}_features.tsv
+  #                 (no det- entity, since this is the primary).
+  #   "remodnav"  – REMoDNaV events produced by Stage 1 (sensitivity analysis;
+  #                 velocity-based Nyström-Holmqvist derivative).  Outputs go
+  #                 to *_det-remodnav_desc-..._features.tsv.
+  detector: "idt"
+
+  # I-DT parameters (only used when detector == "idt").
+  #
+  # Fixations: standard Salvucci & Goldberg (2000) thresholds.
+  #
+  # Saccades:  derived from inter-fixation gaps within the same contiguous
+  #            valid segment.  I-DT itself does not detect saccades — these
+  #            are post-hoc characterisations of the windows BETWEEN
+  #            consecutive I-DT fixations, with thresholds to reject
+  #            tracker-noise / micro-drift gaps.  Amplitude is the Euclidean
+  #            displacement (in deg) between the bracketing fixation samples;
+  #            peak velocity is the max instantaneous sample-to-sample
+  #            velocity within that window.  Saccades never span a tracking-
+  #            loss boundary (the trace is split first).
+  idt_dispersion_threshold_deg: 1.0     # Salvucci & Goldberg default
+  idt_duration_threshold_ms:   100      # minimum fixation duration (ms)
+  idt_saccade_min_amplitude_deg: 1.0    # min inter-fixation displacement (deg)
+  idt_saccade_min_duration_ms:   20     # min saccade duration (ms; ≈1.2 samples @ 60 Hz)
+
+  # CRIT-2: drop blink-interpolated samples before I-DT.  Stage-1 blink windows
+  # are filled by LINEAR interpolation, so their X/Y are synthetic, not measured
+  # gaze.  Feeding those straight-line ramps to the dispersion detector can
+  # fragment real fixations or seed spurious ones.  true = exclude them (the
+  # trace splits at the blink, like tracking-loss); false = legacy behaviour
+  # (blink-interpolated samples included).  Reportable both ways for the
+  # exclusion-transparency requirement (CLAUDE.md §9).
+  idt_exclude_blink_samples: true
+
+  # Physical geometry for the deg↔px conversion inside I-DT.  Sourced from
+  # 01_experiment/exp_params.py and matches Stage 1 (preprocessing/config.yaml).
+  # Do NOT change without updating the preprocessing config in lockstep —
+  # divergent values produce silently-biased dispersion thresholds.
+  screen_width_cm:      34.5
+  viewing_distance_cm:  60.0
+
+# -----------------------------------------------------------------------------
+# AGGREGATION  (per-trial features → one row per thought probe)
+#
+# For each probe, select the last `n_trials_before_probe` go trials (those
+# with distance < n_trials_before_probe) and aggregate with trimmed mean.
+# Mirrors the EEG aggregate_probes pattern.
+# -----------------------------------------------------------------------------
+aggregation:
+  n_trials_before_probe: 5     # use trials with distance 0..N-1
+  min_required_trials:   3     # skip probe if fewer valid trials remain
+  filter_go_only:        true  # use only go trials
+  filter_correct_only:   false # set true for correct-only
+  min_tracking_ratio:    0.50  # drop individual epochs with < 50% valid samples
+                               # BEFORE aggregation (METHODS §2.0 deviation 4).
+                               # tracking_ratio = 1 − (blink + tracking_loss
+                               # fraction) per trial.  Probes that drop below
+                               # min_required_trials after this filter are
+                               # excluded entirely.
+  method:                "mean"       # "mean" | "trimmean" | "median"
+                                       # "mean" = proposal §1.8 primary
+                                       # "trimmean" = sensitivity analysis
+  trimmean_percent:      20    # trim 10% from each tail (used only when
+                               # method == "trimmean")
+
+# -----------------------------------------------------------------------------
+# QA VISUALIZATIONS
+#
+# probe_window_n_trials  : how many pre-probe go trials to include in each
+#                          probe-level plot (matches aggregation.n_trials_before_probe
+#                          by default; increase for a longer state window)
+# n_probe_examples       : number of probes to visualize per subject/session
+#                          (null = all probes; integer to limit output)
+# heatmap                : 2-D gaze density heatmap for each probe window
+# trajectory             : X/Y gaze position over time for each probe window
+# animation              : animated gaze replay per probe window
+#                          SET TO false TO SKIP (animations are the slowest step)
+# animation_format       : "gif"  → animated GIF via pillow (open anywhere)
+#                          "html" → self-contained JS player (open in Chrome/Firefox,
+#                                   NOT in macOS Preview — it blocks JavaScript)
+#                          "mp4"  → video file (requires ffmpeg)
+# animation_fps          : frames per second for the animation
+# animation_seconds      : null = full probe window; float to trim to N seconds
+# -----------------------------------------------------------------------------
+qa:
+  enabled:               true
+  probe_window_n_trials: null   # null = all go-trials in the probe; integer to limit
+  n_probe_examples:      null   # null = all probes; integer to limit output
+  heatmap:               true
+  trajectory:            true
+  scanpath:              true
+  fixation_timeline:     true
+  animation:             true   # set false to skip (slow — uses pyxations plot_animation)
+  animation_format:      "gif"  # gif works everywhere; html needs Chrome/Firefox
+  animation_fps:         30
+  animation_seconds:     null
+
+verbose: true

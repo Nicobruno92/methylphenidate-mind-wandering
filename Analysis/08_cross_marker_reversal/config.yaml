@@ -1,0 +1,471 @@
+# =============================================================================
+# CROSS-MARKER SIGNATURE-REVERSAL ANALYSIS — configuration
+# =============================================================================
+# Tests whether the methylphenidate (MPH) main effect opposes the mind-wandering
+# (MW) main effect marker-by-marker. For every pre-registered objective marker we
+# take, from the ALREADY-FITTED M1 additive model
+# (measure_norm ~ treatment + mental_state + task):
+#   beta_MPH      = coefficient "treatment[T.Methylphenidate]"   (ref = Placebo)
+#   beta_<state>  = coefficient "mental_state[T.<state>]"        (ref = on-task)
+# and correlate, across markers, beta_MPH vs beta_<state> for each off-state.
+# Prediction: NEGATIVE correlation, strongest for `spontaneous` (sMW).
+#
+# This is an EXPLORATORY / POST-HOC analysis (idea arose after the models were
+# fit). Labelled as such in every output (project guardrail §9).
+#
+# All paths are relative to the repo root (resolved via GitPython at runtime).
+# No magic numbers in code — everything configurable lives here (CLAUDE.md §4).
+# =============================================================================
+
+# --- Off-state contrasts (each vs on-task reference) -------------------------
+states:
+  reference: on-task
+  primary: spontaneous          # directional a-priori focus (one-sided perm p)
+  all:                          # every off-state to correlate (descriptive)
+    - about-task
+    - distracted
+    - deliberate
+    - spontaneous
+    - blank
+
+# --- Analysis variants -------------------------------------------------------
+# Two runs, each written to its own output subdirectory:
+#   confirmatory  — pre-registered markers only (PRIMARY, defensible).
+#   all_markers   — confirmatory + exploratory markers pooled (SENSITIVITY;
+#                   more power but mixes pre-registered with post-hoc markers and
+#                   worsens non-independence). Clearly flagged exploratory.
+variants:
+  - name: confirmatory
+    include_exploratory: false
+  - name: all_markers
+    include_exploratory: true
+
+# --- Coefficient sources -----------------------------------------------------
+# Each entry harvests rows from a stepped-results CSV, taking the ADDITIVE
+# part (treatment + mental_state fixed effects, never the interaction terms)
+# of whichever model actually won that measure's stepped-model LRT comparison
+# (M1_additive, or M2_interaction if the M2-vs-M1 step was significant) — the
+# SAME per-marker winning-model rule used project-wide for the paper's H3
+# results (CLAUDE.md §0.1's `_winner` function). `lrt_path` points at the
+# matching `*_model_comparison_lrt.csv` (same directory; one file per marker
+# for EEG, one combined file per pipeline otherwise) used to decide the
+# winner for each measure — without it a marker's winning model would default
+# silently to M1_additive, understating any real treatment x mental_state
+# interaction (this is what BPD/HR/posterior_theta/fixation_n/
+# fixation_duration_mean looked like before this was added — flat/absent
+# mental-state effects that DO exist once the winning M2 model is used).
+# `path`/`lrt_path` may be a single file or a glob (EEG stores one file per
+# marker for both). `modality` is used for point colouring and the
+# non-independence grouping note.
+# Each entry may set `is_glmm: true` to mark it as the DEDICATED binomial-GLMM
+# source for its glmm_measures rows (default false if omitted). This used to
+# be inferred from the literal substring "binomial_glmm" in `path` — broken
+# by the 2026-08-31 restructure, where the GLMM's dirs moved UP to live
+# directly under n{window}/ / 03_state_confirmatory/ (primary model, not
+# nested under a "which model" subfolder) and the Gaussian LMM's moved DOWN
+# into lmm_gaussian/ instead. An explicit flag survives any future path
+# change; a substring match on the path does not.
+coefficient_sources:
+  - modality: behavioral
+    path: Analysis/05_behavioral/outputs/05_rt_markers/stats/lmm_stepped_results.csv
+    lrt_path: Analysis/05_behavioral/outputs/05_rt_markers/stats/model_comparison_lrt.csv
+  - modality: behavioral
+    is_glmm: true
+    # 2026-08-28: moved from the n05-sensitivity Gaussian LMM (deliberately
+    # different from the paper's own primary error-marker result) to the n5
+    # CONFIRMATORY window's binomial GLMM — now matches the paper's primary
+    # result exactly (same window, same model family). omission_rate/
+    # commission_rate report LOG-ODDS here, not SD units — see glmm_measures
+    # below. This file ALSO contains total_error_rate rows (fit as an
+    # exploratory-only binomial GLMM, config.yaml's binomial_glmm.markers
+    # confirmatory: false) — those rows must be dropped at harvest time via
+    # exclude_measures, never treated as a cross_marker_reversal input.
+    # 2026-08-31: binomial GLMM promoted to live directly in n5/ (primary
+    # model), not n5/binomial_glmm/ — see is_glmm flag above, not the path,
+    # for how this source is now distinguished from the Gaussian one below.
+    path: Analysis/05_behavioral/outputs/06_error_markers/n5/stats/lmm_stepped_results.csv
+    lrt_path: Analysis/05_behavioral/outputs/06_error_markers/n5/stats/model_comparison_lrt.csv
+  - modality: eeg
+    path: Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/*_lmm_stepped_results.csv
+    lrt_path: Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/*_model_comparison_lrt.csv
+  - modality: peripheral
+    path: Analysis/07_peripheral/stats/outputs/01_peripheral_lmm/stats/confirmatory_stepped_results.csv
+    lrt_path: Analysis/07_peripheral/stats/outputs/01_peripheral_lmm/stats/confirmatory_model_comparison_lrt.csv
+  - modality: gaze
+    # fixation_n/fixation_duration_mean — Gaussian LMM, PRIMARY for those two.
+    # Moved to lmm_gaussian/ (2026-08-31) once fixation_location_rate's
+    # GLMM took over 03_state_confirmatory/stats/ directly (binomial then,
+    # beta-binomial since 2026-09-09).
+    path: Analysis/06_eyetracking/gaze/stats/outputs/03_state_confirmatory/lmm_gaussian/stats/confirmatory_stepped_results.csv
+    lrt_path: Analysis/06_eyetracking/gaze/stats/outputs/03_state_confirmatory/lmm_gaussian/stats/confirmatory_model_comparison_lrt.csv
+  - modality: gaze
+    is_glmm: true
+    # fixation_location_rate only — beta-binomial GLMM primary (binomial
+    # 2026-08-28 → beta-binomial glmmTMB 2026-09-09, plain binomial was ~5.9x
+    # overdispersed), living directly in 03_state_confirmatory/stats/.
+    # Log-odds scale, not SD units — see glmm_measures below. NOTE: this row's
+    # harvested t-value shifted (winner M2_interaction → M1_additive; t ~ -6 →
+    # ~ +0.4) — but fixation_location_rate is EXCLUDED from every correlation
+    # statistic (see glmm_measures), so the reported r/rho are unchanged.
+    # cross_marker_reversal re-run (SLURM, 2026-09-09) refreshed all figures/
+    # stats — this row's t-value now ~+0.4 (was ~-6), model M1_additive.
+    path: Analysis/06_eyetracking/gaze/stats/outputs/03_state_confirmatory/stats/lmm_stepped_results.csv
+    lrt_path: Analysis/06_eyetracking/gaze/stats/outputs/03_state_confirmatory/stats/model_comparison_lrt.csv
+  - modality: pupil
+    path: Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm_preregistered/stats/confirmatory_stepped_results.csv
+    lrt_path: Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm_preregistered/stats/confirmatory_model_comparison_lrt.csv
+
+# Exploratory (post-hoc) markers — added only in the `all_markers` variant.
+# All are z-scored / log+z (SD units); none is native-scale, so no extra
+# standardisation is needed beyond the confirmatory raw markers below.
+exploratory_sources:
+  - modality: eeg
+    path: Analysis/04_eeg/markers_analysis/outputs/exploratory/stats/*_lmm_stepped_results.csv
+    lrt_path: Analysis/04_eeg/markers_analysis/outputs/exploratory/stats/*_model_comparison_lrt.csv
+  - modality: peripheral
+    path: Analysis/07_peripheral/stats/outputs/02_exploratory/stats/exploratory_stepped_results.csv
+    lrt_path: Analysis/07_peripheral/stats/outputs/02_exploratory/stats/exploratory_model_comparison_lrt.csv
+  - modality: gaze
+    path: Analysis/06_eyetracking/gaze/stats/outputs/04_state_exploratory/stats/exploratory_stepped_results.csv
+    lrt_path: Analysis/06_eyetracking/gaze/stats/outputs/04_state_exploratory/stats/exploratory_model_comparison_lrt.csv
+  - modality: pupil
+    path: Analysis/06_eyetracking/pupil/stats/outputs/02_exploratory_preregistered/stats/exploratory_stepped_results.csv
+    lrt_path: Analysis/06_eyetracking/pupil/stats/outputs/02_exploratory_preregistered/stats/exploratory_model_comparison_lrt.csv
+
+# --- Marker exclusions -------------------------------------------------------
+# Drop any harvested marker whose `measure` starts with one of these prefixes
+# (case-insensitive). Electrodermal (SCL/SCR) markers excluded by request.
+# Documented so the analysis is reproducible with and without the exclusion (§9).
+exclude_prefixes: [scl, scr]
+
+# --- Measures whose primary model is a binomial-family GLMM -----------------
+# These 3 measures have a primary GLMM with a non-Gaussian family (logit
+# link): omission_rate/commission_rate as a plain binomial GLMM
+# (Analysis/05_behavioral/scripts/06d_error_markers_binomial_glmm.{py,R}),
+# fixation_location_rate as a beta-binomial GLMM since 2026-09-09
+# (Analysis/06_eyetracking/gaze/stats/02b_gaze_state_binomial_glmm.{py,R}). Their
+# harvested beta_mph/beta_<state> are t-VALUES (β/SE, se forced to 1.0),
+# not the raw log-odds coefficient and NOT a linear-model refit — see the
+# 2026-09-09 correction below for why.
+#
+# History of what was tried here (three attempts, two reverted):
+# (1) Raw log-odds beta as-is (up to |β|≈3) saturated every
+#     heatmap/scatter/panel colour/axis scale around just these 3 rows,
+#     flattening the other ~20 markers' real SD-unit variation to
+#     near-invisible (2026-08-28).
+# (2) t-value (β/SE) fixed the sign/significance problem but was itself
+#     reverted at the time because some t-values (e.g. |t|≈9.2) still
+#     saturated the shared axis/colour scale (2026-08-28).
+# (3) Refitting a SEPARATE linear (Gaussian) model on native units and
+#     dividing by the marker's marginal SD (`raw_marker_groups`,
+#     `standardize_raw_markers`) fixed the scale problem completely — but
+#     is a DIFFERENT statistical model from the GLMM, and for
+#     fixation_location_rate it silently flipped the reported sign
+#     (GLMM treatment M2_interaction: -1.09 log-odds, p_corr=1.8e-7,
+#     highly significant vs. the linear refit: +0.12, p=.13, not
+#     significant) — user-caught 2026-09-09, comparing against an
+#     external pipeline audit. fixation_location_rate is ~90% ceiling
+#     (ties at rate=1.0), where a Gaussian linear model is a poor fit —
+#     exactly the reason a binomial GLMM was chosen as primary for this
+#     measure in the first place. The linear-refit "fix" was silently
+#     substituting a worse model's (wrong-signed) answer to solve a
+#     purely visual scale problem — reverted.
+#
+# Current fix: back to (2), t-value — mathematically tied to the GLMM's
+# own fit (t = β/SE is a scale-invariant reparametrisation of the SAME
+# model, so sign and relative significance can never flip). Reverting to
+# the t-value reintroduced BOTH problems (1) and (2) originally motivated
+# fixing: the heatmap's shared colour scale saturated again (|t| up to
+# ~9.2), AND a t-value's magnitude gives it outsized LEVERAGE in the
+# small-n (~20 marker) Pearson correlation, capable of flipping its sign/
+# significance from a single point (confirmed 2026-09-09: `deliberate`/
+# `blank` states' Pearson r only reached p<.05 because of these 3 rows;
+# Spearman rho, robust to leverage, told a different story). Two
+# INDEPENDENT display/analysis fixes, not one:
+#   - 02_main_effects_heatmap.py caps only the HEATMAP's COLOUR scale (not
+#     the correlated value, not the printed number) to the non-GLMM rows'
+#     range, so a large |t| cannot saturate it.
+#   - 01_signature_reversal.py's correlate_state EXCLUDES these 3 measures
+#     from every Pearson/Spearman/OLS statistic entirely (2026-09-09 user
+#     decision) — they are still plotted in every scatter/panel figure,
+#     with a distinct marker, pinned to the shared axis edge if their true
+#     t-value falls outside the SD-unit markers' range, for qualitative
+#     reference only.
+#
+
+# total_error_rate is DELIBERATELY absent here and from coefficient_sources
+# below — its binomial GLMM is exploratory-only (no single valid
+# denominator) and must never appear in this cross-marker analysis or its
+# heatmap (user correction, 2026-08-28: "hace el binomial pero no lo
+# incluyas en heatmap y cross marker").
+glmm_measures: [omission_rate, commission_rate, fixation_location_rate]
+
+# Measures to drop after harvesting, even though they exist in a
+# coefficient_sources file (e.g. total_error_rate sits in the same
+# n5/binomial_glmm/stats/lmm_stepped_results.csv as omission_rate/
+# commission_rate, but must not reach betas_long.csv or any figure here).
+#
+# RT_mean dropped 2026-09-27 (manuscript revision): it is not one of the
+# paper's pre-registered H3 behavioural markers (RTCV is — CLAUDE.md §0.1),
+# and 02_main_effects_heatmap.py already left it out of the heatmap, so
+# keeping it here made the correlation's marker set disagree with every
+# other paper-facing H3 table/figure. Confirmatory n: 21 -> 20.
+exclude_measures: [total_error_rate, RT_mean]
+
+# --- Additive coefficient names (statsmodels/patsy encoding, project-wide) ---
+# Same coefficient names in both M1_additive and M2_interaction (the additive
+# part of M2 uses the identical "treatment[T...]" / "mental_state[T...]"
+# names as M1 — only the winning model differs per marker, chosen at harvest
+# time via each measure's model_comparison_lrt.csv, see coefficient_sources).
+coefficients:
+  mph: "treatment[T.Methylphenidate]"
+  state_template: "mental_state[T.{state}]"
+  # Explicit per-marker override of the winning-model rule (CLAUDE.md §0.1):
+  # these measures always harvest M1_additive, even if their M2-vs-M1 LRT step
+  # is significant. User-requested for commission_rate: M1 and M2 give nearly
+  # identical treatment point estimates (-0.078 vs -0.076 under the n05
+  # window), but M2 splits the same N across treatment + 5 interaction terms,
+  # roughly doubling the treatment coefficient's SE and dropping it from
+  # FDR-significant (M1) to not even uncorrected-significant (M2) — the
+  # reported effect is a precision artifact of the model split, not a real
+  # difference in effect size, so the more powerful additive estimate is
+  # preferred here.
+  force_additive: [commission_rate]
+
+# --- Raw-scale markers → standardise before correlating ----------------------
+# A handful of markers are fit in native units (`normalize: false`), so their
+# betas are NOT in SD units and would be compressed toward the origin in the
+# correlation. We recompute their STANDARDISED winning-model betas by
+# reconstructing the exact model sample (reusing the project's own outlier
+# functions), refitting ONCE in native units, then dividing beta/se by the
+# marginal (whole-sample) SD of the raw marker — the standard definition of a
+# y-standardised coefficient for a linear model (pure rescaling; t/p are
+# unchanged). See standardize_raw_markers's docstring for why this replaced an
+# earlier per-subject-z-score-then-refit approach: that broke for
+# omission_rate once error markers moved to the 5-trial window (>half the
+# subjects have zero within-subject variance at that window — see CLAUDE.md
+# §0.1 for the window-choice context).
+#
+# Correctness gate (in code, hard assert — no try/except, §9): the single
+# refit with normalize=false MUST reproduce the stored raw beta, proving the
+# reconstructed sample is identical to the one the source pipeline used. Only
+# then is dividing by its marginal SD trusted as the standardised value.
+#
+# Values that can differ per pipeline (outlier params, key_mental_states) are
+# READ FROM THE SOURCE CONFIG at runtime (single source of truth, §4). The M1
+# formula / groups / random-effects / optimizer are project-universal and set
+# once under `refit_defaults`.
+refit_defaults:
+  formula: "{measure}_norm ~ treatment + mental_state + task"
+  # Used instead of `formula` when a native-unit (raw-scale) measure's
+  # harvested winning model is M2_interaction (see standardize_raw_markers) —
+  # same additive terms are still read off (treatment[T...],
+  # mental_state[T...]), the interaction terms this formula also fits are
+  # never harvested.
+  formula_interaction: "{measure}_norm ~ treatment * mental_state + task"
+  groups: "ID"
+  random_effects: "~1"
+  optimizer: "powell"
+
+# raw_marker_groups (behavioral_errors, gaze_state) — RETIRED 2026-09-09.
+# This mechanism refit a separate Gaussian linear model to standardise
+# omission_rate/commission_rate/fixation_location_rate into SD units;
+# for fixation_location_rate it silently flipped the reported sign
+# relative to the primary GLMM (see glmm_measures comment above for the
+# full incident). standardize_raw_markers is no longer called for any
+# measure — these 3 GLMM-primary measures now use the t-value approach
+# (harvest_m1_betas) instead, which is mathematically tied to the real
+# GLMM fit and cannot flip sign.
+
+# --- Inference ---------------------------------------------------------------
+inference:
+  methods: [pearson, spearman]     # both reported
+  n_boot: 10000                    # bootstrap over markers → CI for r and slope
+  n_perm: 10000                    # permutation null for r
+  ci_level: 0.95
+  alpha: 0.05
+  random_state: 20260702           # explicit seed (§9); no implicit randomness
+  # Formal comparison of two state correlations (reviewer request, Discussion
+  # rev. 2026-09-27: "the difference between these correlations was not
+  # formally tested"). r(beta_MPH, beta_A) vs r(beta_MPH, beta_B) are
+  # DEPENDENT and OVERLAPPING (same markers, shared beta_MPH variable), so the
+  # independent-samples Fisher z test is invalid. Reported, per pair:
+  #   - Steiger (1980) Z (pooled-r variant, Eq. 15) and Meng, Rosenthal &
+  #     Rubin (1992) Z — both need r(beta_A, beta_B) across the same markers;
+  #   - paired bootstrap of r_A - r_B, resampling MARKERS (same resample
+  #     indices for both r's, n_boot / random_state above) -> percentile CI
+  #     and two-sided bootstrap p. The bootstrap is the preferred inference
+  #     here, as for the r CIs: markers are not independent, so the
+  #     analytic tests' n - 3 df is optimistic.
+  # All two-sided: sMW > dMW was not a pre-specified contrast (post hoc).
+  correlation_differences:
+    - [spontaneous, deliberate]
+
+# --- Marker display labels (paper-ready, no underscores, kept short) ---------
+# Falls back to `measure.replace("_", " ")` when a measure is absent here (see
+# `_marker_label` in the script) — so a future marker never renders with a raw
+# underscore even if this table isn't updated for it immediately. Kept short
+# (standard abbreviations, greek letters for EEG bands) — these sit as point
+# labels in a small panel, not as a legend, so the full descriptive phrase is
+# too wide and just crowds neighbouring labels.
+marker_labels:
+  N1_auditory: "N1 aud."
+  N1_visual: "N1 vis."
+  P1_auditory: "P1 aud."
+  P1_visual: "P1 vis."
+  P2_auditory: "P2 aud."
+  P2_visual: "P2 vis."
+  P3a: "P3a"
+  P3b: "P3b"
+  PE_alpha: "PE α"
+  PE_theta: "PE θ"
+  RTCV: "RT CV"
+  RT_mean: "RT"
+  blink_duration_ms: "Blink dur. (ms)"
+  blink_duration_trial_mean: "Blink duration"
+  blink_duration_trial_std: "Blink duration SD"
+  blink_rate_per_min: "Blink rate/min"
+  blink_rate_trial_mean: "Blink rate"
+  blink_rate_trial_std: "Blink rate SD"
+  bpd_baseline_px: "BPD (px)"
+  bpd_trial_mean: "BPD"
+  bpd_trial_std: "BPD SD"
+  commission_rate: "Commission rate"
+  ecg_rate_std: "ECG rate SD"
+  epd_mean: "EPD"
+  epd_std: "EPD SD"
+  fixation_duration_mean: "Fixation dur."
+  fixation_duration_std: "Fixation dur. SD"
+  fixation_duration_total: "Fixation dur. (total)"
+  fixation_location_rate: "Fix. location rate"
+  fixation_n: "Fixation N"
+  fixation_off_screen_pct: "Fix. off-screen %"
+  fixation_outside_aoi_n: "Fix. outside AOI"
+  frontal_alpha: "Frontal α"
+  frontal_beta: "Frontal β"
+  frontal_delta: "Frontal δ"
+  frontal_gamma: "Frontal γ"
+  frontal_theta: "Frontal θ"
+  frontal_theta_beta_ratio: "Frontal θ/β"
+  gaze_distance_to_center: "Gaze dist. to center"
+  gaze_path_length_px: "Gaze path length"
+  gaze_x_mean: "Gaze x"
+  gaze_x_std: "Gaze x SD"
+  gaze_y_mean: "Gaze y"
+  gaze_y_std: "Gaze y SD"
+  hr_mean: "HR"
+  hrv_hf: "HRV HF"
+  hrv_rmssd: "HRV RMSSD"
+  hrv_sdnn: "HRV SDNN"
+  kolmogorov_complexity: "K-complexity"
+  msf: "MSF"
+  off_screen_sample_pct: "Off-screen %"
+  omission_rate: "Omission rate"
+  posterior_alpha: "Posterior α"
+  posterior_beta: "Posterior β"
+  posterior_theta: "Posterior θ"
+  posterior_theta_beta_ratio: "Posterior θ/β"
+  rrv_RRV_RMSSD: "RRV RMSSD"
+  rrv_RRV_SDBB: "RRV SDBB"
+  rsp_rate_mean: "Resp. rate"
+  rsp_rate_std: "Resp. rate SD"
+  saccade_amplitude_mean: "Saccade amp."
+  saccade_amplitude_std: "Saccade amp. SD"
+  saccade_angle_std: "Saccade angle SD"
+  saccade_n: "Saccade N"
+  saccade_velocity_mean: "Saccade vel."
+  sef95: "SEF95"
+  smna_auc: "SMNA AUC"
+  total_error_rate: "Total errors"
+  wsmi_alpha: "wSMI α"
+  wsmi_beta: "wSMI β"
+  wsmi_theta: "wSMI θ"
+
+# --- Visualization -----------------------------------------------------------
+# NOTE: the project-wide MPH=solid / Placebo=hatch encoding does NOT apply here —
+# both axes are betas, not treatment conditions. Points are coloured by modality.
+visualization:
+  # Deliberately NOT the NPG state_palette hues below (that identical-hex
+  # reuse was the original bug: behavioral_error==spontaneous, eeg==deliberate,
+  # peripheral==distracted, gaze==about-task, pupil==blank — same colour
+  # doing double duty as both a modality and a mind-state identity in the
+  # same figure). An earlier fix squeezed all 5 into the one big open hue
+  # gap (40-145 deg, yellow-green) to stay far from every state hue, but
+  # that reads as "everything is a shade of green" — the state hues actually
+  # block ~212 of 360 deg (red/salmon, teal, navy, plum), leaving THREE
+  # usable gaps, not one: 40-145 (orange/green), 249-263 (blue-violet, next
+  # to deliberate/blank navy and about-task's plum but >=30 deg from both),
+  # and 313-342 (rose, next to plum/red but >=30 deg from both). Spreading
+  # across all three gives 5 genuinely different colour families (orange,
+  # green, teal-green, periwinkle-blue, rose) instead of near-duplicate
+  # greens, while every hue still sits >=27 deg from every state/on-task
+  # hue. See project memory [[project-signature-reversal]].
+  modality_palette:
+    behavioral: "#D0AB39"   # amber/orange
+    eeg: "#68983E"          # green
+    peripheral: "#439D5E"   # sea-green / teal-green
+    gaze: "#8772C0"         # periwinkle / blue-violet
+    pupil: "#BC5C8F"        # rose
+  point_size: 70
+  figure_dpi: 200
+  # Small-multiples panel only (the standalone scatter_<state>.png always
+  # labels every marker — it has the room). Label a marker there only if it's
+  # extreme on AT LEAST ONE axis (OR, not AND) — the markers packed near the
+  # origin on both axes are the ones that collided; this drops just those.
+  # Raised from 0.15: panel labels are now much larger (readability request),
+  # so fewer, less-crowded labels per panel are needed to keep them legible.
+  panel_label_threshold: 0.30
+  # panel_all_states.png only: whether the 5 state scatters draw the
+  # per-marker name annotations (leader-line labels) on top of the points.
+  # Points + significance encoding are always drawn regardless of this flag.
+  # Set false per user request (2026-08-26) — the panel's marker-name labels
+  # crowded/overlapped the OLS line and each other at this panel size; the
+  # standalone scatter_<state>.png figures still label every marker.
+  panel_show_marker_labels: false
+  # Slide (landscape) variant of panel_all_states -> panel_all_states_wide.*;
+  # same plot_state_panel code path, only the grid geometry differs.
+  panel_wide:
+    ncols: 3
+    cell_size_in: [4.6, 3.9]
+    fig_rect: [0.01, 0.01, 1, 0.80]
+    legend_anchors_y: [0.995, 0.91]
+  # Highlight the two "reversal" quadrants (opposite-sign β: top-left & bottom-right)
+  # — where the MPH↔MW opposition lives. Neutral grey (context, not a result) —
+  # was "#00A087" which collides with the peripheral-modality/distracted-state
+  # identity colour used in the same figures.
+  quadrant_highlight: "#999999"
+  quadrant_alpha: 0.10
+  # Forest plot — project-canonical order + per-state palette (matches all
+  # mental-state forests: MENTAL_STATE_DISPLAY_ORDER + COLORS in behavioral utils).
+  # Rows are drawn top→bottom in this order (y-axis inverted).
+  forest_state_order: [about-task, distracted, deliberate, spontaneous, blank]
+  # Each state's IDENTITY colour, matching every mental-state plot in the project:
+  # the pipeline maps COLORS.values() positionally over KEY_MENTAL_STATES, which
+  # INCLUDES on-task first (on-task=#E64B35). So off-states are shifted by one vs
+  # a naive 5-colour mapping — this is the correct per-state colour.
+  state_palette:
+    about-task: "#D3B5E5"    # pastel violet — overridden project-wide to avoid MPH-turquoise collision
+    distracted: "#00A087"
+    deliberate: "#3C5488"
+    spontaneous: "#F39B7F"
+    blank: "#8491B4"
+  forest_point_size: 80        # matches FOREST_PLOT_POINT_SIZE
+  forest_line_width: 2.5       # matches FOREST_PLOT_LINE_WIDTH
+  # Paper-ready display form of each state key (title case, used wherever a
+  # state name is rendered — panel/forest titles, axis text, row labels).
+  state_labels:
+    about-task: "About-task"
+    distracted: "Distracted"
+    deliberate: "Deliberate"
+    spontaneous: "Spontaneous"
+    blank: "Blank"
+    on-task: "On-task"
+
+# --- Outputs -----------------------------------------------------------------
+# Each variant writes to <base_dir>/<variant_name>/{stats,figures}/.
+output:
+  base_dir: Analysis/08_cross_marker_reversal/outputs
+  betas_csv: betas_long.csv
+  betas_json: betas_long.json
+  results_csv: correlation_results.csv
+  difference_csv: correlation_difference_tests.csv

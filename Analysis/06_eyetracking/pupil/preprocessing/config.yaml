@@ -1,0 +1,309 @@
+# =============================================================================
+# WANDERING MIND — PUPIL PREPROCESSING CONFIGURATION
+# =============================================================================
+# Stage 1 of the pupillometry pipeline.
+# Input:  harmonized gaze .fif files (containing LPD/RPD channels) under results/
+# Output: pypillometry pickles + numpy segments + companion files under data/derivatives/
+#
+# All preprocessing parameters are defined here. Nothing is hardcoded in Python.
+
+# -----------------------------------------------------------------------------
+# PROJECT SETTINGS
+# -----------------------------------------------------------------------------
+project:
+  # Root of raw/harmonized results (relative to this file)
+  data_root: "../../../../results"
+
+  # Root for pipeline outputs (relative to this file)
+  derivatives_root: "../../../../data/derivatives"
+
+  # Overwrite existing output files
+  overwrite: true
+
+# -----------------------------------------------------------------------------
+# SUBJECTS / SESSIONS / TASKS
+# -----------------------------------------------------------------------------
+# Leave null to auto-discover everything found under data_root/sub-*/ses-*/gaze/
+subjects: null
+sessions: null
+
+tasks:
+  - "sartvisual"
+  - "sartauditiva"
+
+skip_tasks:
+  - "narrative"
+  - "resting"
+
+# -----------------------------------------------------------------------------
+# PUPIL CHANNELS
+# Channel names as stored in the harmonized gaze .fif by data_harmonization.
+# -----------------------------------------------------------------------------
+pupil_channels:
+  left: "LPD"    # Left Pupil Diameter
+  right: "RPD"   # Right Pupil Diameter
+
+# -----------------------------------------------------------------------------
+# EYE SELECTION
+# The eye with fewer missing samples (zeros) is selected automatically.
+# missing_threshold: Values strictly below this threshold are considered missing/smeared zeroes 
+# and forced to exactly 0.0 before creating the object (Default: 15.0).
+# -----------------------------------------------------------------------------
+eye_selection:
+  missing_threshold: 15.0
+
+# -----------------------------------------------------------------------------
+# BLINK PREPROCESSING  (pre-registered)
+# -----------------------------------------------------------------------------
+blink:
+  # ---------------------------------------------------------------------------
+  # Detector toggles (overridden per-variant — see `variants` block at the
+  # bottom of this file).  When false, that detector is skipped entirely.
+  # The strict preregistered pipeline uses zero-runs only.
+  # ---------------------------------------------------------------------------
+  detect_vshapes: true   # GP3 square-wave artefact (partial closures, sharp)
+  detect_freezes: true   # GP3 freeze artefact (constant sub-baseline, std≈0)
+
+  # Blinks closer than this will be merged before interpolation (pre-registered: 100 ms)
+  merge_distance_ms: 100
+
+  # Minimum contiguous zeros to be counted as a blink (ms)
+  min_duration_ms: 20
+
+  # After core detection, extend each blink boundary backward/forward until
+  # signal returns to P80 * (1 - extend_threshold_frac).
+  # Captures the pre/post-blink slope so anchors land outside the dip.
+  # If baseline is not reached within max_extend_ms, the boundary stays where
+  # the detector put it (no fallback inflation).
+  #
+  # 0.05 (P80×0.95) proved too strict for this dataset: the pupil spends
+  # >1.7 s below P80×0.95 before the median zero-run, so the extension
+  # never found baseline and left the descent slope uncovered.
+  # 0.15 (P80×0.85) is reached within a few hundred ms in most cases and
+  # still sits well above the mid-blink valley (typically near 0).
+  extend_threshold_frac: 0.15
+
+  # Maximum search distance for baseline extension on each side (ms).
+  # 800 ms covers post-blink recovery slopes that the GP3 can take >500 ms
+  # to return to baseline.  The fallback was removed so if baseline is not
+  # found in 800 ms the boundary stays at the detector edge — no inflation.
+  max_extend_ms: 800
+
+  # ---------------------------------------------------------------------------
+  # Square-wave SHAPE-match detection (combined with zero-runs via union).
+  #
+  # The Gazepoint GP3 produces a characteristic square-wave artefact:
+  # sharp DESCENT → (optionally noisy) valley → sharp ASCENT back to
+  # baseline.  This detector validates ALL of:
+  #   (a) descent amplitude ≥ min_drop_units   (rejects jitter)
+  #   (b) descent edge ≤ max_edge_samples      (rejects slow physiological
+  #                                              transients)
+  #   (c) ascent recovers ≥ rebound_frac × descent
+  #                                            (rejects step changes)
+  #   (d) ascent edge ≤ max_edge_samples       (rejects sustained low blocks)
+  #   (e) total duration ∈ [min_total_ms, max_total_ms]
+  #                                            (rejects 1-sample spikes and
+  #                                             long low-signal segments)
+  #
+  # Earlier attempts with one-sided |dPD/dt| run checks or unconstrained
+  # derivative pairs over-flagged natural fluctuations.  Shape-matching
+  # targets the specific problematic pattern without over-detecting.
+  # ---------------------------------------------------------------------------
+  square_wave:
+    # Minimum magnitude of the DESCENT (pupil units).  Below this is jitter,
+    # not a blink.  2.0 units catches shallow partial closures; raise to 3-4
+    # if shallow real fluctuations are being over-flagged.
+    min_drop_units:    2.0
+
+    # Max samples for the DESCENT edge and, separately, for the ASCENT edge.
+    # At 60 Hz, 10 samples ≈ 165 ms.  The GP3 square-wave artefact and slow
+    # partial-blink closures both produce descents up to ~11 samples.  A
+    # pupil drop ≥ min_drop_units (2.0 u) over ≤ 165 ms is physiologically
+    # implausible (the iris cannot change > ~0.5 u/sample under normal
+    # conditions), so flagging these as artefacts is safe.  Genuine slow
+    # pupil responses take > 200 ms just to begin, and are protected by the
+    # min_drop_units floor.
+    max_edge_samples:  10
+
+    # Total artefact duration bounds (from descent-start to ascent-end).
+    # At 60 Hz the GP3 artefact can span up to ~620 ms for partial closures;
+    # 700 ms captures the full distribution.  Longer events are handled by
+    # the zero-run detector.
+    min_total_ms:      15      # 1-sample spike at 60 Hz is ~16 ms → excluded
+    max_total_ms:      700     # covers full GP3 partial-closure range
+
+    # Fraction of the descent that the ascent must recover.  0.7 means the
+    # signal must return within 30 % of the drop — guarantees a valley
+    # shape, not a step change or a persistent drop.
+    rebound_frac:      0.7
+
+  # ---------------------------------------------------------------------------
+  # Partial-occlusion FREEZE detection.
+  #
+  # The Gazepoint GP3 outputs a constant sub-baseline value when the eyelid
+  # partially occludes the pupil without complete track-loss (no zero-run).
+  # Real pupil signal always has hippus variability (std > ~0.5 u); a frozen
+  # segment (std ≈ 0) at a sub-baseline level is unambiguously a hardware
+  # artefact.  Detected segments are unioned with the blink intervals and
+  # interpolated like any other blink.
+  # ---------------------------------------------------------------------------
+  freeze:
+    # Flag runs below P80 * (1 - threshold_frac).  0.35 → below 65% of P80.
+    threshold_frac: 0.35
+
+    # Maximum intra-segment standard deviation to be classified as frozen.
+    # Real low-pupil periods have std > 1 u from hippus.  std < 1 u indicates
+    # a tracker freeze.
+    max_std: 1.0
+
+    # Minimum duration to flag (ms).  Short events below 200 ms may be
+    # genuine blink valleys already captured by the V-shape detector.
+    min_duration_ms: 200
+
+  # Which events are stored as physiological blinks in PupilData and used
+  # by Stage 2 to compute blink_rate and blink_duration.
+  # Signal interpolation always uses the full union (zero_runs + vshapes +
+  # freezes) regardless of this setting.
+  #
+  #   "zero_runs_only"        — only complete tracker-loss events (pupil = 0)
+  #   "zero_runs_and_vshapes" — also includes V-shape partial closures
+  physio_blink_source: "zero_runs_only"
+
+  # Interpolation method applied to merged blink segments
+  interp_type: "linear"
+
+# -----------------------------------------------------------------------------
+# FILTERING  (pre-registered)
+# -----------------------------------------------------------------------------
+filter:
+  lowpass_cutoff_hz: 2.0        # retain fluctuations slower than 2 Hz
+  lowpass_order: 2              # Butterworth filter order
+
+# -----------------------------------------------------------------------------
+# EPOCHS / SEGMENTS
+# Times in milliseconds relative to the locking event (negative = before).
+# -----------------------------------------------------------------------------
+epochs:
+  pre_probe:
+    tmin_ms: -12000   # 12 s before THOUGHT_PROBE onset
+    tmax_ms: 0
+
+  evoked:
+    tmin_ms: -300     # 0.3 s before trial onset (aligned with EEG evoked epochs)
+    tmax_ms: 1200     # 1.2 s after trial onset (aligned with EEG evoked epochs)
+
+# -----------------------------------------------------------------------------
+# EVENT LABELS  (must match harmonized events TSV trial_type column)
+# -----------------------------------------------------------------------------
+events:
+  probe_label: "THOUGHT_PROBE"
+  trial_prefixes:
+    - "go/"
+    - "nogo/"
+
+# -----------------------------------------------------------------------------
+# MARKER EXTRACTION (Stage 2)
+# -----------------------------------------------------------------------------
+erpds:
+  baseline_win: [-300, 0]     # aligned with EEG evoked baseline (-300 to 0 ms)
+  interval: [-300, 1200]      # aligned with EEG evoked epoch (-300 to 1200 ms)
+
+probes:
+  tmin_ms: -12000
+  tmax_ms: 0
+  bpd_calculation:
+    method: "envelope_iter_bspline_2"
+    downsample_hz: 10.0
+
+evoked:
+  response_win: [0, 1200]     # aligned with EEG evoked epoch end (1200 ms)
+  epd_calculation:
+    method: "glm"
+    downsample_hz: 50.0
+    glm_npar: 10.1
+    glm_tmax_ms: 930
+
+# -----------------------------------------------------------------------------
+# PREPROCESSING VARIANTS
+# -----------------------------------------------------------------------------
+# Multiple preprocessing variants can be run in a single invocation.  Each
+# variant overrides specific config values; outputs are written to separate
+# files tagged with `desc-{variant_name}` so they don't collide.
+#
+# - "preregistered" : strict preregistered pipeline (Pypillometry default
+#                     zero-run detection + 100 ms merge + linear interp +
+#                     2 Hz Butterworth low-pass).  This is the confirmatory
+#                     analysis pipeline.
+# - "cleaned"       : preregistered + GP3-specific artefact cleaning
+#                     (V-shape partial closures + freeze segments).  This
+#                     is the exploratory / sensitivity-analysis pipeline.
+#
+# To run only one variant, comment out the other.
+# -----------------------------------------------------------------------------
+variants:
+  - name: "preregistered"
+    blink:
+      detect_vshapes: false
+      detect_freezes: false
+      physio_blink_source: "zero_runs_only"
+
+  # Uncomment to also generate the cleaned variant (GP3 artefact cleaning):
+  # - name: "cleaned"
+  #   blink:
+  #     detect_vshapes: true
+  #     detect_freezes: true
+  #     physio_blink_source: "zero_runs_only"
+
+# -----------------------------------------------------------------------------
+# QA AUDIT THRESHOLDS  (consumed by pupil_qa_audit.py)
+# These thresholds are applied by the standalone QA audit script to produce
+# data/derivatives/qa_summary_pupil.csv.  Recordings that exceed a fail
+# threshold are flagged and optionally excluded in Stage 3 via the
+# qa_filter block in stats/config.yaml.
+#
+# Fail thresholds (recording is flagged as failed):
+#   high_missing   : % missing in selected eye > max_pct_missing_selected
+#   high_blinks    : % recording in merged blink windows > max_pct_blink_samples
+#   low_events     : BIDS event count < min_n_events
+#   flat_signal    : std of non-blink signal < flat_signal_min_valid_std_px
+#
+# Warn-only thresholds (flagged but not excluded):
+#   moderate_blinks : pct_blink_samples in [warn_pct_blink_samples, max_pct_blink_samples]
+# -----------------------------------------------------------------------------
+qa_audit:
+  # Maximum % of samples that are missing (zero / dropout) in the selected eye.
+  # At the GP3 60 Hz rate, >25% missing means >15 s/min of tracker loss.
+  # 25% is consistent with pupillometry literature (Mathôt 2018, van der Wel 2019).
+  # Lowered from 30% (too permissive; dataset max was 29.7% — sub-28a sartauditiva).
+  max_pct_missing_selected: 25.0
+
+  # Maximum % of the recording occupied by merged blink windows (after extension).
+  # The GP3 blink extension (max 800 ms/side) inflates coverage substantially;
+  # 35% is the appropriate upper bound given the extension algorithm.
+  # Lowered from 40% (dataset max was 32.4% — no recordings approached 40%).
+  max_pct_blink_samples: 35.0
+
+  # Warn threshold for blink coverage (not a fail on its own).
+  warn_pct_blink_samples: 25.0
+
+  # Minimum number of BIDS events expected in a valid recording.
+  # A fully intact SART session has ~1 400–1 600 events; <100 indicates a
+  # severely truncated recording or a harmonization failure.
+  min_n_events: 100
+
+  # Flat-signal check: minimum acceptable std of non-blink pupil signal.
+  # Real pupil signal exhibits hippus variability; std << 5 units indicates
+  # the tracker reported a constant value (GP3 calibration failure or gaze
+  # outside the sensor range).  Calibrate against actual subject data if
+  # many borderline cases appear.
+  flat_signal_min_valid_std_px: 1.0
+
+  # Minimum % of recording that must be non-blink for the std to be
+  # computed.  Below this the estimate is unreliable and the check is skipped.
+  flat_signal_min_valid_pct: 30.0
+
+# -----------------------------------------------------------------------------
+# MISC
+# -----------------------------------------------------------------------------
+n_jobs: 1      # reserved; pipeline runs sequentially
+verbose: true

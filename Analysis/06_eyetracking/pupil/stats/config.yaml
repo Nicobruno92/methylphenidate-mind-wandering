@@ -1,0 +1,399 @@
+# =============================================================================
+# WANDERING MIND — PUPIL STATISTICS PIPELINE CONFIGURATION
+# =============================================================================
+# Stage 3 of the pupillometry pipeline.
+# Input:  Feature TSVs from Stage 2 (data/features/).
+# Output: LMM results, forest plots, raincloud plots.
+#
+# PIPELINE MAPPING:
+# ────────────────────────────────────────────────────────────────────────
+# 00_prepare_pupil_dataset.py
+#   Uses: project, subjects_range, sessions, tasks, key_mental_states,
+#         aggregation, min_probes_per_session
+#
+# 01_pupil_lmm.py
+#   Uses: output, statistics, markers, key_mental_states, probe_response_order
+# ────────────────────────────────────────────────────────────────────────
+
+# =============================================================================
+# PROJECT PATHS (relative to repo root)
+# =============================================================================
+project:
+  features_root: data/features
+  processed_dir: data/processed/pupil
+  treatment_file: data/data_collection/blinding.csv
+
+# =============================================================================
+# PREPROCESSING VARIANTS
+# =============================================================================
+# Mirror the variants defined in Stage 1 / Stage 2.  Each variant reads its
+# corresponding `desc-{type}-{variant_name}_features.tsv` files, produces a
+# variant-tagged `unified_probe_data_{variant}.csv`, and runs LMMs into a
+# variant-tagged output subdirectory.
+#
+# - "preregistered" : strict preregistered preprocessing (zero-runs only)
+# - "cleaned"       : with GP3-specific artefact cleaning (V-shapes + freezes)
+# =============================================================================
+variants:
+  - name: "preregistered"
+  # Uncomment to also generate the cleaned variant (GP3 artefact cleaning):
+  # - name: "cleaned"
+
+# =============================================================================
+# EXPERIMENT SETUP
+# =============================================================================
+subjects_range: [3, 43]        # range(start, stop) → "03", "04", ..., "40"
+sessions:
+  - a
+  - b
+tasks:
+  - sartvisual
+  - sartauditiva
+
+# =============================================================================
+# MENTAL STATE DEFINITIONS
+# =============================================================================
+probe_response_order:          # Fixed display order for all plots
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+
+key_mental_states:             # States included in LMM analysis
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+
+# =============================================================================
+# EPD AGGREGATION
+# Pre-registered: EPD is averaged over the N correct Go trials immediately
+# preceding each thought probe (~12 s window), aligning with the temporal
+# framework established in the EEG markers pipeline.
+# =============================================================================
+aggregation:
+  trials_before_probe: 5       # Number of Go trials before probe
+  filter_correct_only: false   # false = all go trials; true = correct go only
+  min_trials_per_probe: 3      # Minimum valid trials for an EPD estimate
+
+# =============================================================================
+# QA FILTER  (signal-quality exclusion — mirrors EEG markers_analysis)
+# =============================================================================
+# Reads data/derivatives/qa_summary_pupil.csv (produced by
+# Analysis/06_eyetracking/pupil/preprocessing/pupil_qa_audit.py) and drops probes
+# whose (subject, session, task) recording was flagged as failed.
+#
+# qa_summary_file : path (relative to repo root) to qa_summary_pupil.csv
+#
+# exclude_on      : controls WHICH recordings are dropped. Three forms:
+#     "none"  — no QA filtering (keep everything)
+#     "any"   — drop every recording with passed == False (any fail reason)
+#     [list]  — drop only recordings whose fail_reasons contains at least one
+#               of the listed tokens. Valid tokens:
+#                   high_missing     (>max_pct_missing_selected % dropout)
+#                   high_blinks      (>max_pct_blink_samples % blink coverage)
+#                   low_events       (<min_n_events BIDS events)
+#                   flat_signal      (signal std < flat_signal_min_valid_std_px)
+#
+# on_missing_qa   : "exclude" → drop probes with no QA record (strict)
+#                   "include" → keep them (permissive)
+#                   Ignored when exclude_on == "none".
+# =============================================================================
+qa_filter:
+  qa_summary_file: data/derivatives/qa_summary_pupil.csv
+  exclude_on: "any"
+  on_missing_qa: "exclude"
+
+# =============================================================================
+# PARTICIPANT FILTERING
+# =============================================================================
+min_probes_per_session: 0      # 0 = no probe-count exclusion (harmonised with behavioral, 2026-09-01); not preregistered
+
+# =============================================================================
+# OUTLIER REMOVAL
+# Mirrors Analysis/04_eeg/markers_analysis/config.yaml — zscore global, threshold 3.0.
+# =============================================================================
+outliers:
+  method: "zscore"
+  threshold: 3.0
+  scope: "global"
+  participant_exclusion_sd: 3
+  min_probes_after_removal: 5
+
+# =============================================================================
+# OUTPUT DIRECTORIES
+# =============================================================================
+output:
+  base_dir: Analysis/06_eyetracking/pupil/stats/outputs
+
+  # 01 — Confirmatory LMM analysis (pre-registered markers)
+  pupil_lmm:
+    dir: Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm
+    figures: Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm/figures
+    stats: Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm/stats
+
+  # 02 — Exploratory analyses (EPD variability, additional blink metrics)
+  pupil_exploratory:
+    dir: Analysis/06_eyetracking/pupil/stats/outputs/02_exploratory
+    figures: Analysis/06_eyetracking/pupil/stats/outputs/02_exploratory/figures
+    stats: Analysis/06_eyetracking/pupil/stats/outputs/02_exploratory/stats
+
+  # 03 — Signal-level illustrative plots (ERPDs, trajectories, rasters)
+  signal_plots:
+    dir: Analysis/06_eyetracking/pupil/stats/outputs/03_signal_plots
+    figures: Analysis/06_eyetracking/pupil/stats/outputs/03_signal_plots/figures
+
+  # 04 — BPD mediation analysis (Treatment → BPD → Mental State)
+  # Objective LC-NA arousal mediation, parallels behavioral KSS mediation.
+  bpd_mediation:
+    dir: Analysis/06_eyetracking/pupil/stats/outputs/04_bpd_mediation
+    figures: Analysis/06_eyetracking/pupil/stats/outputs/04_bpd_mediation/figures
+    stats: Analysis/06_eyetracking/pupil/stats/outputs/04_bpd_mediation/stats
+    report: Analysis/06_eyetracking/pupil/stats/outputs/04_bpd_mediation/REPORT.md
+
+  # 05 — Serial mediation (Treatment → BPD → KSS → Mental State)
+  # Two-mediator serial chain: LC-NA arousal (BPD) → subjective sleepiness (KSS)
+  # → mental state. Tests whether the BPD→mental-state distal effect is
+  # transmitted via the conscious perception of alertness (KSS).
+  serial_bpd_kss_mediation:
+    dir: Analysis/06_eyetracking/pupil/stats/outputs/05_serial_bpd_kss_mediation
+    figures: Analysis/06_eyetracking/pupil/stats/outputs/05_serial_bpd_kss_mediation/figures
+    stats: Analysis/06_eyetracking/pupil/stats/outputs/05_serial_bpd_kss_mediation/stats
+
+# =============================================================================
+# STATISTICAL MODELS
+# =============================================================================
+statistics:
+  alpha: 0.05
+  correction_method: bonferroni    # Options: fdr_bh | bonferroni | holm | none
+
+  # ---------------------------------------------------------------------------
+  # 01_pupil_lmm: Pupil marker × treatment × mental state (pre-registered)
+  # Pre-registration: marker ~ B0 + treatment × mental_state + (1 | participant)
+  # Stepped: M0 (treatment) → M1 (additive) → M2 (interaction), LRT comparison
+  # ---------------------------------------------------------------------------
+  pupil_lmm:
+    model: lmm
+    # Stepped formulas (M0 → M1 → M2). {measure} is replaced at runtime.
+    # M0_treatment vs M0_mindstate is non-nested (compared via ΔAIC/ΔBIC, exploratory).
+    # LRT(M1, M0_treatment) tests mental-state main effect after treatment;
+    # LRT(M1, M0_mindstate) tests treatment main effect after mental_state;
+    # LRT(M2, M1) tests treatment × mental_state interaction (H3).
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M0_mindstate
+        formula: "{measure}_norm ~ mental_state + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + mental_state + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * mental_state + task"
+    random_effects: "~1"       # Random intercept per subject
+    groups: ID
+    optimizer: powell
+    normalize: "global"        # global z-score; preserves between-subject variance for random intercept
+    correction_method: bonferroni
+
+  # ---------------------------------------------------------------------------
+  # 04_pupil_bpd_mediation: BPD as objective LC-NA arousal mediator
+  # Mediation: Treatment → BPD → Mental State
+  #   Path a (T→M):   bpd_norm ~ treatment + task + (1|ID)              [LMM]
+  #   Path c (T→Y):   mental_state ~ treatment + task                   [GEE]
+  #   Path bc (T+M→Y): mental_state ~ treatment + bpd_norm + task       [GEE]
+  #   Indirect: a × b per mental state (Monte Carlo CI + percentile p-value,
+  #             Bonferroni within the 5 mental-state family)
+  # ---------------------------------------------------------------------------
+  bpd_mediation:
+    model: mediation_gee
+    treatment_var: treatment
+    mediator_var: bpd_trial_mean             # Pre-registered: 5 pre-probe epochs, EEG-aligned
+    mediator_label: "BPD (trial-locked, pre-probe 5 epochs)"
+    # GEE-safe covariates (vary within subject → no sandwich-estimator rank issues)
+    covariates:
+      - task                                 # SART variant: sartvisual / sartauditiva
+      - sleep_hours_z                        # session-level: hours slept before session
+      - GSQS_15_z                            # session-level: Groningen Sleep Quality
+      - probe_index_z                        # time-on-task: probe number within session (z-scored)
+    # Subject-level covariate: controlled in LMM path a only (constant within subject
+    # → rank issues in GEE sandwich estimator if included there)
+    lmm_extra_covariates:
+      - ADHD_z                               # subject-level ADHD total score
+    reference_category: on-task
+    treatment_reference: Placebo             # Project-wide convention: coefs reflect MPH effect
+    corstr: independence
+    correction_method: bonferroni
+    normalize_mediator: true                 # Per-subject z-score (matches pupil_lmm)
+    path_a_formula: "bpd_norm ~ treatment + task + sleep_hours_z + GSQS_15_z + ADHD_z + probe_index_z + (1|participant_id)"
+    path_c_formula: "mental_state ~ treatment + task + sleep_hours_z + GSQS_15_z + probe_index_z"
+    path_bc_formula: "mental_state ~ treatment + bpd_norm + task + sleep_hours_z + GSQS_15_z + probe_index_z"
+    # Indirect-effect inference via Monte Carlo on the product distribution of
+    # a × b (Preacher & Selig 2012 style). CI is the 2.5/97.5 percentile of the
+    # MC draws; p-value is 2 × min(P(ab≤0), P(ab≥0)).
+    mc_draws: 10000                          # Number of Monte Carlo draws
+    mc_seed: 42                              # Explicit RNG seed (reproducibility)
+    # Bins used ONLY for raincloud visualization (never for fitting)
+    mediator_bins:
+      labels: ["Low BPD", "Medium BPD", "High BPD"]
+      method: tertiles                       # tertiles | fixed_edges
+      bin_edges: [-3.0, -0.5, 0.5, 3.0]    # Used only when method == fixed_edges
+
+  # ---------------------------------------------------------------------------
+  # 05_serial_bpd_kss_mediation: Serial mediation BPD → KSS → Mental State
+  # Treatment (X) → BPD / M1 → KSS / M2 → Mental State (Y)
+  #
+  #   Path a1 (X→M1):  bpd_norm ~ treatment + task + (1|ID)             [LMM]
+  #   Path d  (M1→M2): kss_norm ~ treatment + bpd_norm + task
+  #                               + sleep_hours + (1|ID)                 [LMM]
+  #   Path c  (X→Y):   mental_state ~ treatment + task                   [GEE]
+  #   Path bcd (full): mental_state ~ treatment + bpd_norm
+  #                                   + kss_norm + task                  [GEE]
+  #
+  #   Serial indirect: a1 × d × b2  (Monte Carlo, 3 independent draws;
+  #                    CI = 2.5/97.5 percentile; p = 2×min(P≤0,P≥0))
+  # ---------------------------------------------------------------------------
+  serial_bpd_kss_mediation:
+    model: serial_mediation
+    treatment_var: treatment
+    mediator_1_var: bpd_trial_mean
+    mediator_1_label: "BPD (trial-locked, 5 pre-probe epochs)"
+    mediator_2_var: kss
+    mediator_2_label: "KSS (Karolinska Sleepiness Scale)"
+    covariates_a1:                           # Covariates for Path a1 (Treatment→BPD)
+      - task
+    covariates_d:                            # Covariates for Path d  (BPD→KSS)
+      - task
+      - sleep_hours
+    covariates_y:                            # Covariates for Path c and Path bcd (→Y)
+      - task
+    normalize_mediator_1: true               # Per-subject z-score of BPD
+    normalize_mediator_2: true               # Global z-score of KSS (as in KSS mediation)
+    normalize_sleep_hours: true              # Global z-score of sleep_hours covariate
+    reference_category: on-task
+    treatment_reference: Placebo
+    corstr: independence
+    correction_method: bonferroni
+    mc_draws: 10000
+    mc_seed: 42
+
+# =============================================================================
+# MARKERS
+# Confirmatory: pre-registered in the study protocol.
+# Exploratory:  post-hoc; must be flagged as such in reports and plots.
+# =============================================================================
+markers:
+  # ---------------------------------------------------------------------------
+  # Confirmatory: metrics specified in the pre-registration.
+  #   BPD  = lower-peak envelope value at stimulus onset, mean over 5 trials
+  #   EPD  = GLM coefficient of the Erlang-convolved evoked response
+  #   Blink Rate / Duration = per-trial-epoch measures
+  # ---------------------------------------------------------------------------
+  confirmatory:
+    # --- Trial-locked (pre-registered: 5 pre-probe correct-Go epochs) --------
+    - name: bpd_trial_mean
+      label: "BPD — trial-locked mean (5 pre-probe epochs)"
+      source: evoked
+
+    - name: epd_mean
+      label: "EPD — trial-locked mean"
+      source: evoked
+
+    - name: blink_rate_trial_mean
+      label: "Blink Rate — trial-locked mean (/min)"
+      source: evoked
+
+    - name: blink_duration_trial_mean
+      label: "Blink Duration — trial-locked mean (ms)"
+      source: evoked
+
+  # ---------------------------------------------------------------------------
+  # Exploratory: operationalisations not described in the pre-registration.
+  #   - Probe-window aggregates (12 s mean) differ from the pre-registered
+  #     "value at stimulus onset" definition of BPD / blink metrics.
+  #   - _std variants capture trial-to-trial variability; not pre-registered.
+  # ---------------------------------------------------------------------------
+  exploratory:
+    # --- Probe-window (12-s epoch mean — not pre-registered) -----------------
+    - name: bpd_baseline_px
+      label: "Baseline Pupil Diameter — 12 s probe window (mean)"
+      source: probe
+
+    - name: blink_rate_per_min
+      label: "Blink Rate (/min) — 12 s probe window"
+      source: probe
+
+    - name: blink_duration_ms
+      label: "Blink Duration (ms) — 12 s probe window"
+      source: probe
+
+    # --- Trial-locked variability (not pre-registered) -----------------------
+    - name: epd_std
+      label: "EPD — trial-locked std"
+      source: evoked
+
+    - name: bpd_trial_std
+      label: "BPD — trial-locked std (5 pre-probe epochs)"
+      source: evoked
+
+    - name: blink_rate_trial_std
+      label: "Blink Rate — trial-locked std (/min)"
+      source: evoked
+
+    - name: blink_duration_trial_std
+      label: "Blink Duration — trial-locked std (ms)"
+      source: evoked
+
+# =============================================================================
+# VISUALIZATION
+# =============================================================================
+visualization:
+  dpi: 500
+  figure_format:               # Both formats are always saved
+    - png
+    - svg
+
+# =============================================================================
+# SIGNAL PLOTS (02_pupil_signal_plots.py)
+# Parameters for illustrative signal-level visualisations.
+# =============================================================================
+signal_plots:
+  # --- Evoked pupil response (ERPD) ---
+  erpd:
+    tmin_ms: -300              # Pre-stimulus baseline window start (aligned with EEG evoked epochs)
+    tmax_ms: 1200              # Post-stimulus window end (aligned with EEG evoked epochs)
+    baseline_win: [-300, 0]    # Baseline correction window (ms) (aligned with EEG evoked baseline)
+    trial_filter: "go/correct" # Only correct Go trials (pre-registered)
+
+  # --- Pre-probe tonic trajectory ---
+  preprobe:
+    tmin_ms: -12000            # Display window start (s of scientific interest)
+    tmax_ms: 0
+    baseline_win: [-13000, -12000]  # 1s buffer before analysis window (outside window of interest)
+    # Gaussian smooth sigma applied to the grand-average curve FOR DISPLAY ONLY.
+    # Suppresses SART-stimulus-locked phasic oscillations (~1.5 Hz) that survive
+    # averaging because probes are semi-phase-locked to the SART trial sequence.
+    # Statistics are computed on unsmoothed data; only the plotted curve is filtered.
+    # Set to 0 to disable.
+    display_smooth_sigma_s: 1.5
+
+  # --- EPD distance profile ---
+  distance_profile:
+    max_distance: 17           # Maximum distance-to-probe to display
+
+  # --- Blink raster ---
+  blink_raster:
+    tmin_s: -12.0              # Window before probe (seconds)
+    tmax_s: 0.0
+
+  # --- Mental state colour palette (shared across all signal plots) ---
+  # Using NPG (Nature Publishing Group) palette from ggsci
+  mental_state_colors:
+    on-task:     "#3C5488"    # NPG navy blue
+    about-task:  "#D3B5E5"    # pastel violet — avoid collision with MPH turquoise
+    distracted:  "#E64B35"    # NPG red/coral
+    deliberate:  "#F39B7F"    # NPG light salmon
+    spontaneous: "#91D1C2"    # NPG mint green
+    blank:       "#B09C85"    # NPG beige

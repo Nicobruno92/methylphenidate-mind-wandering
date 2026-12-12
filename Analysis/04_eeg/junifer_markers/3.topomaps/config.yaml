@@ -1,0 +1,116 @@
+# =============================================================================
+# JUNIFER TOPOMAP VISUALIZATION CONFIGURATION
+# =============================================================================
+#
+# Visualizes topographic distributions of Junifer EEG markers grouped by:
+#   1. Treatment: Methylphenidate vs Placebo (and their difference)
+#   2. Mental states: each state mean and its difference from on-task
+#
+# Generates separate figures for: combined modalities, sartvisual, sartauditiva
+#
+# INPUT:  Per-probe aggregated CSVs from 2.aggregate_probes pipeline
+#         Located at: {features_root}/sub-XX/ses-Y/eeg/junifer_aggregated/
+#
+# OUTPUT: PNG + SVG figures per marker × epoch_type × task_combo
+#         Located at: {results_root}/{task}/{epoch_type}/{marker}.{ext}
+#
+# USAGE:
+#   python visualize_junifer_topomaps.py
+#   python visualize_junifer_topomaps.py --epoch-type evoked
+#   python visualize_junifer_topomaps.py --marker power_alpha
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# PROJECT PATHS
+# -----------------------------------------------------------------------------
+project:
+  features_root: "data/features"
+  # Unblinding file for treatment assignment: (ID, A, B) → session a/b treatment
+  unblinding_file: "data/data_collection/Unblinding.csv"
+  montage_file: "Analysis/02_data_harmonization/utils/BC-32.bvef"
+  results_root: "data/stats/junifer_topomaps"
+
+
+# -----------------------------------------------------------------------------
+# SUBJECTS / SESSIONS / TASKS
+# -----------------------------------------------------------------------------
+subjects: ["03", "04", "05", "06", "07", "08", "09", "10", "11", "12",
+           "13", "14", "15", "16", "17", "18", "19", "20", "21", "22",
+           "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+           "33", "34", "35", "36", "37", "38", "39", "40", "41", "42"]
+
+sessions: ["a", "b"]
+tasks: ["sartvisual", "sartauditiva"]
+
+
+# -----------------------------------------------------------------------------
+# EPOCH TYPES TO PROCESS
+# -----------------------------------------------------------------------------
+epoch_types: ["evoked", "state"]
+
+
+# -----------------------------------------------------------------------------
+# AGGREGATION METHOD SUFFIX
+# Must match the method used in 2.aggregate_probes/config.yaml
+# -----------------------------------------------------------------------------
+aggregation_method: "trimmean"
+
+
+# -----------------------------------------------------------------------------
+# TASK COMBINATIONS TO GENERATE FIGURES FOR
+# null = combine both tasks; list = filter to specific task(s)
+# -----------------------------------------------------------------------------
+task_combinations:
+  combined: null
+  sartvisual: ["sartvisual"]
+  sartauditiva: ["sartauditiva"]
+
+
+# -----------------------------------------------------------------------------
+# MENTAL STATES
+# -----------------------------------------------------------------------------
+mental_states:
+  - "on-task"
+  - "about-task"
+  - "distracted"
+  - "deliberate"
+  - "spontaneous"
+  - "blank"
+
+# Reference state for difference maps
+reference_state: "on-task"
+
+# Minimum probes per condition per subject-session to include in group average
+min_probes_per_condition: 3
+
+
+# -----------------------------------------------------------------------------
+# FIGURE SETTINGS
+# -----------------------------------------------------------------------------
+figure:
+  dpi: 150
+  topomap_size: 2.4     # inches per topomap panel (square)
+  contours: 6
+  # Colormap for absolute value maps
+  colormap: "RdBu_r"
+  # Colormap for difference maps (always symmetric)
+  colormap_diff: "RdBu_r"
+  # Output formats
+  formats: ["png", "svg"]
+
+
+# -----------------------------------------------------------------------------
+# COLORS
+# -----------------------------------------------------------------------------
+treatment_colors:
+  Methylphenidate: "#42B9B2"
+  Placebo: "#DE237B"
+
+mental_state_colors:
+  on-task: "#2ca02c"
+  about-task: "#D3B5E5"  # pastel violet — unified with project-wide about-task color
+  distracted: "#ff7f0e"
+  deliberate: "#9467bd"
+  spontaneous: "#d62728"
+  blank: "#7f7f7f"

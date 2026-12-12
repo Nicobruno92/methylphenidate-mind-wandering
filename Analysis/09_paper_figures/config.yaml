@@ -1,0 +1,347 @@
+# Nature-style paper figures (new versions; the original figures in each
+# pipeline's outputs/ are left untouched). All paths relative to Analysis/.
+output_dir: 09_paper_figures/outputs
+
+figure:
+  sig_mark: {text: "*", size_pt: 7.5, offset_pt: 1.0, drop_pt: 1.8}   # asterisk outside the panel (right of the row) for every estimate with p_Bonf < alpha
+  width_mm_double: 183          # Nature Portfolio two-column width
+  font_family: ["Arial", "Helvetica", "DejaVu Sans"]
+  font_size_pt: 7
+  small_font_size_pt: 6
+  line_width_pt: 0.8
+  png_dpi: 300
+  panel_label_size_pt: 14
+
+colors:
+  methylphenidate: "#4DBBD5"
+  placebo: "#3C5488"
+  states:            # canonical (combined_gee_treatment.png), about-task overridden
+    on-task: "#E64B35"
+    about-task: "#D3B5E5"
+    distracted: "#00A087"
+    deliberate: "#3C5488"
+    spontaneous: "#F39B7F"
+    blank: "#8491B4"
+  domains:           # Okabe-Ito, colour-blind safe
+    Behavioural: "#E69F00"
+    EEG: "#0072B2"
+    Cardiorespiratory: "#D55E00"
+    Pupil: "#009E73"
+    Gaze: "#7A7A7A"
+
+state_order: [on-task, about-task, distracted, deliberate, spontaneous, blank]
+state_abbrev: {on-task: OT, about-task: AbT, distracted: DIS, deliberate: dMW, spontaneous: sMW, blank: MB}
+
+# Preregistration badges (preregistration.md) drawn on every figure
+# Participant (top, grey) axis of every strip: limit = this percentile of |differences|, rounded up; beyond -> arrows
+strip_dot_percentile: 95
+# Direction rulers under/next to effect axes (what each side of 0 means)
+direction_arrows: {colour: "#6b6b6b", fontsize: 5.2, zero_gap: 0.02}
+
+badges:
+  H1: "H1 · preregistered"
+  H3: "H3 · preregistered"
+  H1a: "H1a · preregistered"
+  H1b: "H1b · preregistered"
+  H2: "H2 · preregistered"
+  exploratory: "Exploratory · not preregistered"
+
+# H1 prediction (preregistration.md, Hypothesis 1): on-task up, spontaneous
+# (uTUT) down, mind-blanking down, other states steady.
+h1_prediction: {about-task: "=", distracted: "=", deliberate: "=", spontaneous: "-", blank: "-"}
+
+h1:
+  sig_mark_x: 0.905               # panel c: asterisk anchor (axes fraction), left of the H1 glyph column at 0.97
+  proportions: 05_behavioral/outputs/01_treatment_analysis/stats/proportions.csv
+  gee: 05_behavioral/outputs/01_treatment_analysis/stats/gee_treatment_effects.csv
+  excluded_states: [asleep]      # not analysed (Supplementary Methods); probes = 2367 without them
+  n_comparisons: 5               # Bonferroni across the five non-reference states
+  alpha: 0.05
+  paired_states: [on-task, spontaneous, blank]   # states named in the H1 prediction (panel b)
+  paired_ylim: 85                                # shared y max (%) of the three paired panels
+
+# H3 markers exactly as listed in the manuscript's Methods (confirmatory set).
+# prereg: named in preregistration.md (EEG markers, pupil and gaze features).
+# force_additive: manuscript reports the additive model regardless of the LRT.
+h3:
+  alpha: 0.05
+  force_additive: [frontal_alpha]   # manuscript Supp. deviations table: only frontal alpha is reported additive
+  sources:
+    behavioural_rt: {file: 05_behavioral/outputs/05_rt_markers/stats/lmm_stepped_results.csv, lrt: 05_behavioral/outputs/05_rt_markers/stats/model_comparison_lrt.csv}
+    behavioural_err: {file: 05_behavioral/outputs/06_error_markers/n5/stats/lmm_stepped_results.csv, lrt: 05_behavioral/outputs/06_error_markers/n5/stats/model_comparison_lrt.csv}
+    eeg: {file: "04_eeg/markers_analysis/outputs/confirmatory/stats/{m}_lmm_stepped_results.csv", lrt: "04_eeg/markers_analysis/outputs/confirmatory/stats/{m}_model_comparison_lrt.csv"}
+    periph: {file: 07_peripheral/stats/outputs/01_peripheral_lmm/stats/confirmatory_stepped_results.csv, lrt: 07_peripheral/stats/outputs/01_peripheral_lmm/stats/confirmatory_model_comparison_lrt.csv}
+    pupil: {file: 06_eyetracking/pupil/stats/outputs/01_pupil_lmm_preregistered/stats/confirmatory_stepped_results.csv, lrt: 06_eyetracking/pupil/stats/outputs/01_pupil_lmm_preregistered/stats/confirmatory_model_comparison_lrt.csv}
+    gaze_glmm: {file: 06_eyetracking/gaze/stats/outputs/03_state_confirmatory/stats/lmm_stepped_results.csv, lrt: 06_eyetracking/gaze/stats/outputs/03_state_confirmatory/stats/model_comparison_lrt.csv}
+    gaze_lmm: {file: 06_eyetracking/gaze/stats/outputs/03_state_confirmatory/lmm_gaussian/stats/confirmatory_stepped_results.csv, lrt: 06_eyetracking/gaze/stats/outputs/03_state_confirmatory/lmm_gaussian/stats/confirmatory_model_comparison_lrt.csv}
+  markers:   # key, label, domain, source, family (sd | logodds), tag (prereg)
+    - {key: RTCV, label: "RTCV", domain: Behavioural, source: behavioural_rt, family: sd, tag: prereg}
+    - {key: omission_rate, label: "Omission rate", domain: Behavioural, source: behavioural_err, family: logodds, tag: prereg}
+    - {key: commission_rate, label: "Commission rate", domain: Behavioural, source: behavioural_err, family: logodds, tag: prereg}
+    - {key: P1_visual, label: "P1 visual", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: P1_auditory, label: "P1 auditory", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: P3b, label: "P3b", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: frontal_alpha, label: "Frontal α", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: posterior_alpha, label: "Posterior α", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: frontal_theta, label: "Frontal θ", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: posterior_theta, label: "Posterior θ", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: frontal_theta_beta_ratio, label: "Frontal θ/β", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: posterior_theta_beta_ratio, label: "Posterior θ/β", domain: EEG, source: eeg, family: sd, tag: prereg}
+    - {key: hr_mean, label: "Heart rate", domain: Cardiorespiratory, source: periph, family: sd, tag: prereg}
+    - {key: hrv_rmssd, label: "HRV (RMSSD)", domain: Cardiorespiratory, source: periph, family: sd, tag: prereg}
+    - {key: rsp_rate_mean, label: "Resp. rate", domain: Cardiorespiratory, source: periph, family: sd, tag: prereg}
+    - {key: rrv_RRV_RMSSD, label: "Resp. rate var.", domain: Cardiorespiratory, source: periph, family: sd, tag: prereg}
+    - {key: bpd_trial_mean, label: "Baseline pupil", domain: Pupil, source: pupil, family: sd, tag: prereg}
+    - {key: epd_mean, label: "Evoked pupil", domain: Pupil, source: pupil, family: sd, tag: prereg}
+    - {key: blink_rate_trial_mean, label: "Blink rate", domain: Pupil, source: pupil, family: sd, tag: prereg}
+    - {key: blink_duration_trial_mean, label: "Blink duration", domain: Pupil, source: pupil, family: sd, tag: prereg}
+    - {key: fixation_n, label: "Fixations (n)", domain: Gaze, source: gaze_lmm, family: sd, tag: prereg}
+    - {key: fixation_duration_mean, label: "Fixation duration", domain: Gaze, source: gaze_lmm, family: sd, tag: prereg}
+    - {key: fixation_location_rate, label: "Fixation location rate", domain: Gaze, source: gaze_glmm, family: logodds, tag: prereg}
+
+reversal:
+  quadrant_alpha: 0.08            # faint tint of the opposite-sign (reversal) quadrants
+  height_mm: 92                   # square panels: a and the 2 x 2 of b side by side
+  primary_pad: 0.1                # x padding (SD) around the sMW betas in panel a (own range, not the shared b range)
+  betas: 08_cross_marker_reversal/outputs/confirmatory/stats/betas_long.csv
+  correlations: 08_cross_marker_reversal/outputs/confirmatory/stats/correlation_results.csv
+  differences: 08_cross_marker_reversal/outputs/confirmatory/stats/correlation_difference_tests.csv
+  primary_state: spontaneous
+  label_markers: [hr_mean, bpd_trial_mean, P3b, RTCV, fixation_n, blink_duration_trial_mean, rsp_rate_mean, posterior_alpha]
+  marker_labels: {RTCV: "RTCV", P1_auditory: "P1 aud.", P1_visual: "P1 vis.", P3b: "P3b", frontal_alpha: "Frontal α", frontal_theta: "Frontal θ", frontal_theta_beta_ratio: "Frontal θ/β", posterior_alpha: "Posterior α", posterior_theta: "Posterior θ", posterior_theta_beta_ratio: "Posterior θ/β", fixation_duration_mean: "Fix. dur.", fixation_n: "Fix. n", hr_mean: "HR", hrv_rmssd: "HRV", rrv_RRV_RMSSD: "RRV", rsp_rate_mean: "Resp. rate", blink_duration_trial_mean: "Blink dur.", blink_rate_trial_mean: "Blink rate", bpd_trial_mean: "BPD", epd_mean: "EPD"}
+  marker_domain: {RTCV: Behavioural, P1_auditory: EEG, P1_visual: EEG, P3b: EEG, frontal_alpha: EEG, frontal_theta: EEG, frontal_theta_beta_ratio: EEG, posterior_alpha: EEG, posterior_theta: EEG, posterior_theta_beta_ratio: EEG, fixation_duration_mean: Gaze, fixation_n: Gaze, hr_mean: Cardiorespiratory, hrv_rmssd: Cardiorespiratory, rrv_RRV_RMSSD: Cardiorespiratory, rsp_rate_mean: Cardiorespiratory, blink_duration_trial_mean: Pupil, blink_rate_trial_mean: Pupil, bpd_trial_mean: Pupil, epd_mean: Pupil}
+
+# Signal figure (EEG): cached grand-average ERPs and per-channel LMM t-maps,
+# computed once on the cluster by cache_signals.py (reuses the loaders of
+# 04_eeg/markers_analysis/make_signal_combined_plot.py so the numbers are identical).
+signals:
+  cache_dir: 09_paper_figures/outputs/cache
+  eeg_config: 04_eeg/markers_analysis/config.yaml
+  erp_markers: [P3b, P1_visual, P1_auditory]      # ROI grand averages per treatment / state
+  topo_bands:                                     # one t-map per band; additive model (as the paper)
+    alpha: psd_bands_alpha_mean
+    theta: psd_bands_theta_mean
+  topo_epoch_type: evoked
+  topo_model: M1_additive
+  topo_vmax: 9          # shared symmetric colour limit for alpha t-maps
+  jitter_seed: 0        # vertical jitter of participant dots in effect strips
+  strip_lim: 2.0   # shared +/- x range (SD) of every effect strip; beyond -> edge triangle
+
+# Supplementary signal figures (pupil, cardiorespiratory, behaviour). Per-participant
+# condition-mean traces cached on the cluster by cache_signals_supp.py, reusing the
+# loaders of 06_eyetracking/pupil/stats/02_pupil_signal_plots.py and
+# 07_peripheral/stats/02_peripheral_signal_plots.py. Display only: the test is the LMM.
+# Main arousal figure (tonic signals) and its supplementary variability companion.
+arousal:
+  top: 0.895                     # panels up to the titles: no empty band under them
+  states: [spontaneous, blank]     # state rows below MPH vs PBO (each vs OT)
+  height_mm: 96
+  trace_w: 1.0
+  strip_w: 0.42                    # state strip and, beside it, the MPH x state strip
+  group_gap: 0.12                  # spacer between the three signals
+  wspace: 0.3
+  variability_height_mm: 100
+  variability_wspace: 0.2
+
+signals_supp:
+  groups:                     # condition means cached per participant
+    treatment: [Placebo, Methylphenidate]      # pooled over the six analysed states
+    state: [on-task, spontaneous, blank]       # pooled over treatment (MB added for the arousal figure)
+  state_centring: recording     # state traces relative to each recording's mean (within session, as the LMM); 'none' = raw pooled
+  pupil_variant: preregistered
+  pupil_qa_file: data/derivatives/qa_summary_pupil.csv     # relative to repo root; failed recordings dropped
+  pupil_unified_file: data/processed/pupil/unified_probe_data_preregistered.csv  # LMM input: QA/state-filtered probes + treatment
+  evoked_baseline_ms: [-300, 0]                # as 02_pupil_signal_plots (erpd baseline_win)
+  evoked_window_ms: [-300, 1200]               # common grid of the trial-locked pupil (erpd tmin/tmax)
+  evoked_n_points: 151                         # 10-ms steps
+  tonic_window_ms: [-12000, 0]                 # pre-probe window of the BPD marker
+  n_points: 240                                # time samples kept per slow trace (tonic pupil, HR, resp.)
+  periph_channels: [ecg_rate, rsp_rate]
+  rt_trials_before_probe: 5                    # = behavioral aggregation.trials_before_probe
+  rt_min_s: 0.2                                # = behavioral aggregation rt_min_threshold
+  smooth_sigma_s: 0.5                          # display smoothing of slow traces (as peripheral config)
+  erp_sfreq: 250                               # common rate of the evoked .fif (376 samples / 1.5 s); 500-Hz files resampled
+  # Per-probe tables for the participant dots of the effect strips (relative to repo root).
+  # Continuous markers: global z-score of the probe values (|z| > 3 dropped, as the
+  # pipelines' outlier rule), participant mean difference in SD. Rates (GLMM markers):
+  # raw difference in percentage points.
+  delta_tables:
+    behavioural_rt: Analysis/05_behavioral/outputs/05_rt_markers/stats/rt_markers.csv
+    behavioural_err: Analysis/05_behavioral/outputs/06_error_markers/n5/stats/error_counts.csv
+    periph: data/processed/peripheral/unified_probe_data.csv
+    pupil: data/processed/pupil/unified_probe_data_preregistered.csv
+    gaze_lmm: data/processed/gaze/unified_state_probe_data.csv
+    gaze_glmm: data/processed/gaze/unified_state_probe_data.csv
+  outlier_z: 3.0
+  dot_lim: {sd: 2.0, pp: 60.0}     # +/- range of the participant axis (SD, percentage points)
+
+# Supplementary: time on task (H1a). Probe-level data and the consolidated 4-effect table of
+# 05_behavioral/scripts/07c_block_x_time_h1a_probe_summary.py (9 measures x 4 effects).
+time_on_task:
+  data: 05_behavioral/outputs/07_time_on_task/stats/performance_metrics_data.csv
+  effects: 05_behavioral/outputs/07_time_on_task/figures/combined/per_model_sart_order_x_time_on_sart_companion.csv
+  n_bins: 4                         # quartiles of time on SART, within each SART
+  effect_order:                     # companion 'effect' -> column header, participant contrast drawn as dots
+    - ["Additive SART Order", "SART order", sart]                  # SART 2 - SART 1
+    - ["Interaction SART Order (H1a)", "MPH × SART order", mph_x_sart] # (S2 - S1) under MPH minus under PBO
+    - ["Additive Probe", "Time", time]                             # last - first quartile within SART
+    - ["Interaction SART x Probe", "MPH × time", mph_x_time]       # (Q4 - Q1) under MPH minus under PBO
+  performance:                      # key, label, unit scale (100 = proportion -> %)
+    - [RTCV, "RTCV", 1]
+    - [commission_rate, "Commissions (%)", 100]
+    - [omission_rate, "Omissions (%)", 100]
+    - [prop_out_zone, "Out of the zone (%)", 100]
+  time_colour: "#5a5a5a"
+  h1a_tint: 0.06                    # faint background on the preregistered H1a column            # main effects of time (no drug term)
+
+# Supplementary: task modality (exploratory). Per-participant proportions and the multinomial
+# GEE interaction model (treatment x modality) of 05_behavioral/scripts/08_modality_analysis.py.
+modality:
+  per_subject: 05_behavioral/outputs/08_modality_analysis/figures/modality_dots_per_state__per_subject.csv
+  coefficients: 05_behavioral/outputs/08_modality_analysis/stats/forest_plot_data.csv
+  n_comparisons: 5                 # Bonferroni over the five non-reference states (as H1)
+  height_mm: 62
+  panel_a_top: 0.93
+  dot_colour: "#9a9a9a"            # participant MPH - PBO differences (panel a), paired auditory -> visual
+  dot_percentile: 97               # y limit of panel a; participants beyond it become edge triangles
+  dodge: 0.2                       # x offset of the auditory / visual estimate within each state (panel a)
+  terms:                           # coefficient prefix -> column header, colour key
+    - ["treatmentMethylphenidate:", "MPH (auditory)", methylphenidate, mph_aud]            # dots: MPH - PBO, auditory
+    - ["modalitysartvisual:", "Visual (PBO)", neutral, vis_pbo]                           # dots: visual - auditory, PBO
+    - ["treatmentMethylphenidate:modalitysartvisual:", "MPH × visual", methylphenidate, mph_x_vis]  # dots: difference of the two MPH effects
+  neutral_colour: "#5a5a5a"
+
+# Supplementary: blinding and perceived drug effect (exploratory). Sources of
+# 05_behavioral/scripts/02_belief_analysis.py and 14_perceived_drug_modulator.py.
+perceived_drug:
+  contingency: 05_behavioral/outputs/02_belief_analysis/stats/contingency_table_overall.csv   # rows = actual, cols = belief
+  probes: ../data/processed/valid_probe_data.csv
+  coefficients: 05_behavioral/outputs/14_perceived_drug_modulator/stats/stepped_all_coefficients.csv
+  model: M1_additive               # M1 vs M2 Wald test n.s. (model_comparison.csv) -> additive is the winning model
+  bin_edges: [0, 3, 6, 9]          # = DRUG_BIN_EDGES of 14_perceived_drug_modulator.py
+  bin_labels: ["1–3", "4–6", "7–9"]
+
+# Supplementary - immersion (H2, preregistered) and confidence (exploratory); ordinal GEE, sign-corrected so OR > 1 = higher rating
+depth_confidence:
+  height_mm: 62
+  paired_w: 0.5                    # width of the paired panel relative to one OR column
+  group_wspace: 0.9                # gap paired -> OR panels (room for the row labels)
+  mph_term: treatmentMethylphenidate
+  rows:
+    - {title: Immersion, measure: mean_depth, stats_dir: 05_behavioral/outputs/03_depth_interaction/stats, ylabel: "Immersion (1–4)", badge: H2}
+    - {title: Confidence, measure: mean_confidence, stats_dir: 05_behavioral/outputs/13_confidence_analysis/stats, ylabel: "Confidence (1–4)", badge: exploratory}
+  comparison_file: gee_model_comparison.csv   # Wald tests of the GEE steps, in each row's stats_dir (table)
+  m2_name: M2_interaction_gee                 # alt_model of the M2-vs-M1 step
+
+# Supplementary - window sensitivity of the error GLMMs (06c/06h; M1_additive in every window, n05 = confirmatory)
+# Supplementary behaviour figure (paired panels + effect strips)
+behaviour:
+  asterisk_gap_w: 0.14            # spacer after each strip so its asterisk does not reach the next panel's y label
+
+error_windows:
+  trajectory: 05_behavioral/outputs/06_error_markers/window_sensitivity/beta_trajectory_by_window.csv
+  model: glmm
+  height_mm: 76
+  dodge: 0.2                      # wide enough that the five state asterisks above a window stay apart
+  title_pad_pt: 9                 # panel title above the MPH asterisk row
+  measures: [[omission_rate, Omission], [commission_rate, Commission]]
+  windows: [[n05, "5"], [n10, "10"], [n20, "20"], [full, "Segment"]]
+
+# Supplementary - variance time course (12_vtc_analysis; full segment = primary aggregation, 5 trials = matched window)
+vtc:
+  height_mm: 78
+  ymax: 3.5
+  examples: [[6, sartauditiva, "sub-6 · auditory"], [36, sartvisual, "sub-36 · visual"]]   # as in the manuscript figure
+  markers: 05_behavioral/outputs/12_vtc_analysis/stats/vtc_markers_full_segment.csv
+  model: M1_additive               # M2_vs_M1 n.s. at both windows (model_comparison_lrt_*.csv)
+  coefficients: 05_behavioral/outputs/12_vtc_analysis/stats/vtc_lmm_stepped_results_full_segment.csv   # full segment only
+  lrt: 05_behavioral/outputs/12_vtc_analysis/stats/model_comparison_lrt_full_segment.csv               # M2-vs-M1 test (table)
+  dot_lim_pp: 40                   # top axis of the strip: per-participant differences (pp)
+
+# LaTeX tables (make_paper_tables.py): one per figure, from its source-data CSV.
+tables:
+  latex_symbols: {"α": "$\\alpha$", "θ": "$\\theta$", "β": "$\\beta$", "×": "$\\times$", "%": "\\%", "−": "$-$"}
+  h1_prediction_text: {"-": "fewer", "=": "no change", "+": "more"}
+  drop_coefficients: [Intercept, Group Var, beta10, beta20, beta30]   # intercepts / thresholds / random-effect variance
+  row_labels:
+    omission_rate: "Omission rate"
+    commission_rate: "Commission rate"
+    prop_out_zone: "Out of the zone"
+    mean_depth: "Immersion"
+    mean_confidence: "Confidence"
+    M1_additive: "M1"
+    M2_interaction: "M2"
+    n05: "5 trials"
+    n10: "10 trials"
+    "treatment[T.Methylphenidate]": "MPH"
+    treatmentMethylphenidate: "MPH"
+    "task[T.sartvisual]": "Visual SART"
+    modalitysartvisual: "Visual SART"
+    "treatmentMethylphenidate:modalitysartvisual": "MPH × visual"
+    "mental_state[T.about-task]": "AbT"
+    "mental_state[T.distracted]": "DIS"
+    "mental_state[T.deliberate]": "dMW"
+    "mental_state[T.spontaneous]": "sMW"
+    "mental_state[T.blank]": "MB"
+    "probe_response[T.about-task]": "AbT"
+    "probe_response[T.distracted]": "DIS"
+    "probe_response[T.deliberate]": "dMW"
+    "probe_response[T.spontaneous]": "sMW"
+    "probe_response[T.blank]": "MB"
+    "treatment[T.Methylphenidate]:probe_response[T.about-task]": "MPH × AbT"
+    "treatment[T.Methylphenidate]:probe_response[T.distracted]": "MPH × DIS"
+    "treatment[T.Methylphenidate]:probe_response[T.deliberate]": "MPH × dMW"
+    "treatment[T.Methylphenidate]:probe_response[T.spontaneous]": "MPH × sMW"
+    "treatment[T.Methylphenidate]:probe_response[T.blank]": "MPH × MB"
+    n20: "20 trials"
+    full: "Full segment"
+  # Figure each table complements, as the manuscript labels it (paper_methylphenidate_mw).
+  figure_refs:
+    h1: 'Fig.~\ref{fig:gee_treatment}c'
+    h3: 'Fig.~\ref{fig:h3_matrix}'
+    arousal: 'Fig.~\ref{fig:arousal}'
+    reversal: 'Fig.~\ref{fig:reversal}'
+    time_on_task: 'Supplementary Fig.~\ref{fig:supp_time_on_task}'
+    error_windows: 'Supplementary Fig.~\ref{fig:supp_error_windows}'
+    vtc: 'Supplementary Fig.~\ref{fig:supp_vtc}'
+    depth_confidence: 'Supplementary Fig.~\ref{fig:supp_immersion_confidence}'
+    modality: 'Supplementary Fig.~\ref{fig:supp_modality}'
+    perceived_drug: 'Supplementary Fig.~\ref{fig:supp_perceived_drug}d'
+    moderators: 'Supplementary Fig.~\ref{fig:supp_moderators}'
+  deviations_table: 'Supplementary Table~\ref{tab:supp_deviations}'
+  tabcolsep: 3pt                                       # tighter columns so the per-state tables fit the page
+  fit_portrait: 'max totalsize={\linewidth}{0.9\textheight}'    # adjustbox cap: scale down only if larger
+  fit_sideways: 'max totalsize={8.8in}{5.7in}'       # rotated 9 x 6.5 in text block (PRIMEarxiv), room left for the caption
+  performance_decimals: 3            # time-on-task performance betas are proportions / RTCV units
+
+# Supplementary - individual-difference moderators of the MPH effect (exploratory). Multinomial GEE
+# per moderator (05_behavioral/scripts/exploratory/01_exploratory_modulators.R), moderator z-scored;
+# plotted: the M2 treatment x moderator coefficient as exp(beta) = change in the MPH odds ratio
+# (state vs OT) per +1 SD. Fill = corrected p < alpha (the pipeline's own: Bonferroni over the 15 non-intercept M2 terms);
+# 'Overall moderation' column = Wald test M2 vs M1 (all five interaction terms jointly): filled dot if p < alpha, hollow if not.
+moderators:
+  stats_dir: 05_behavioral/outputs/exploratory     # <stats_dir>/<moderator>/{all_coefficients,model_comparison}.csv
+  alpha: 0.05
+  ci_clip: 6.0                                  # x-axis limit (ratio); CIs beyond end in an arrow
+  groups:                                       # order and grouping (behavioral config modulator_groups)
+    - {group: Sociodemographic, items: [age, education_level, gender_binary]}
+    - {group: Anthropometric, items: [peso_kg, altura_m, bmi]}
+    - {group: Dose timing, items: [hora_dosis_h, tiempo_dosis_sart_min]}
+    - {group: Substance use, items: [caffeine_freq, alcohol_freq, cannabis_freq]}
+    - {group: Sleep, items: [sleep_hours, sleep_quality]}
+    - {group: ADHD, items: [ADHD_total]}
+  labels:
+    age: Age
+    education_level: Education
+    gender_binary: Female (vs male)
+    peso_kg: Weight
+    altura_m: Height
+    bmi: BMI
+    hora_dosis_h: Dose clock time
+    tiempo_dosis_sart_min: Dose-to-SART interval
+    caffeine_freq: Caffeine
+    alcohol_freq: Alcohol
+    cannabis_freq: Cannabis
+    sleep_hours: Sleep hours
+    sleep_quality: Sleep quality (GSQS)
+    ADHD_total: ADHD-RS total

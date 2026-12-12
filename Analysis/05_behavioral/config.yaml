@@ -1,0 +1,1394 @@
+# =============================================================================
+# Behavioral Analysis Pipeline Configuration
+# =============================================================================
+# All parameters as data. No code. Modify these variables and run scripts.
+#
+# PIPELINE MAPPING:
+# ────────────────────────────────────────────────────────────────────────
+# 🔹 GLOBAL CONFIGURATION (used by ALL scripts):
+#    subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#    mental_state_mapping, depth_map, confidence_map, paths, min_probe_responses,
+#    rt_outlier_method, rt_outlier_threshold, visualization settings
+#
+# 🔹 SUBJECTIVE PROBE ANALYSIS:
+#    Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#          mental_state_mapping, depth_map, confidence_map, paths, min_probe_responses,
+#          rt_outlier_method, rt_outlier_threshold, visualization settings
+#    Script: subjective_probe_analysis.py
+#
+# 🔹 OBJECTIVE BEHAVIORAL MARKERS ANALYSIS:
+#    Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#          paths, min_probe_responses, rt_outlier_method, rt_outlier_threshold,
+#          aggregation settings (if enabled)
+#    Script: objective_behavioral_markers_analysis.py
+#
+# 🔹 MULTINOMIAL GEE ANALYSIS (R scripts):
+#    Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#          mental_state_mapping, depth_map, confidence_map, paths
+#    Scripts: multinomial_gee_analysis.R (consolidated)
+#
+# 🔹 BEHAVIORAL MARKERS AGGREGATION (optional):
+#    Uses: aggregation settings, global rt_outlier_method and rt_outlier_threshold
+#    Script: aggregate_behavior_by_probe() in utils/data_loading.py
+# ────────────────────────────────────────────────────────────────────────
+
+# =============================================================================
+# 🌍 GLOBAL CONFIGURATION (used by ALL scripts)
+# =============================================================================
+
+# --- Experiment Setup ---
+subjects_range: [2, 43]        # range(start, stop) → "03", "04", ..., "40"
+sessions: ["a", "b"]           # Session labels
+tasks: ["sartvisual", "sartauditiva"]  # Task names (SART visual & auditory)
+
+# --- Probe Response Categories (used by ALL analysis scripts) ---
+probe_response_order:          # Full list of possible probe responses
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+  # - asleep
+
+key_mental_states:             # Core mental states for analysis
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+
+# --- Mental State Mapping (R ↔ Python standardization) ---
+# Maps R standardized names to probe response labels
+mental_state_mapping:
+  on_task: on-task
+  about_task: about-task
+  iTUT: deliberate
+  uTUT: spontaneous
+  mind_blanking: blank
+
+# --- Depth / Confidence category mapping (used by ALL analysis scripts) ---
+# Maps numeric keys (1-4) to categorical labels (low/high)
+depth_map:
+  1: low
+  2: low
+  3: high
+  4: high
+
+confidence_map:
+  1: low
+  2: low
+  3: high
+  4: high
+
+# =============================================================================
+# 📁 PATHS (used by ALL scripts)
+# =============================================================================
+# All paths are relative to repository root
+results_folder: results                     # Behavioral data files location
+data_folder: data                           # Processed data outputs
+
+# Output directories - organized by analysis (not by script)
+output:
+  base_dir: Analysis/05_behavioral/outputs     # Base output directory
+  
+  # Treatment analysis (pharmacological effect - actual drug received)
+  # Variable: treatment (actual drug received)
+  treatment_analysis:
+    dir: Analysis/05_behavioral/outputs/01_treatment_analysis
+    figures: Analysis/05_behavioral/outputs/01_treatment_analysis/figures
+    stats: Analysis/05_behavioral/outputs/01_treatment_analysis/stats
+    report: Analysis/05_behavioral/outputs/01_treatment_analysis/REPORT.md
+  
+  # Belief analysis (expectation/placebo effect - perceived drug)
+  # Variable: belief (what they thought they received)
+  # Includes: chi-square, Bang index, belief assessment matrix
+  belief_analysis:
+    dir: Analysis/05_behavioral/outputs/02_belief_analysis
+    figures: Analysis/05_behavioral/outputs/02_belief_analysis/figures
+    stats: Analysis/05_behavioral/outputs/02_belief_analysis/stats
+    report: Analysis/05_behavioral/outputs/02_belief_analysis/REPORT.md
+    # Phase-specific subdirectories for detailed belief assessment
+    phase1_belief_assessment: Analysis/05_behavioral/outputs/02_belief_analysis/phase1_belief
+    phase2_main_model: Analysis/05_behavioral/outputs/02_belief_analysis/phase2_main
+    phase3_sensitivity: Analysis/05_behavioral/outputs/02_belief_analysis/phase3_sensitivity
+  
+  # Depth of engagement interaction
+  depth:
+    dir: Analysis/05_behavioral/outputs/03_depth_interaction
+    figures: Analysis/05_behavioral/outputs/03_depth_interaction/figures
+    stats: Analysis/05_behavioral/outputs/03_depth_interaction/stats
+    report: Analysis/05_behavioral/outputs/03_depth_interaction/REPORT.md
+  
+  # ADHD × Treatment interaction
+  adhd:
+    dir: Analysis/05_behavioral/outputs/04_adhd_interaction
+    figures: Analysis/05_behavioral/outputs/04_adhd_interaction/figures
+    stats: Analysis/05_behavioral/outputs/04_adhd_interaction/stats
+    report: Analysis/05_behavioral/outputs/04_adhd_interaction/REPORT.md
+  
+  # RT markers (mean RT, RTCV)
+  rt_markers:
+    dir: Analysis/05_behavioral/outputs/05_rt_markers
+    figures: Analysis/05_behavioral/outputs/05_rt_markers/figures
+    stats: Analysis/05_behavioral/outputs/05_rt_markers/stats
+    report: Analysis/05_behavioral/outputs/05_rt_markers/REPORT.md
+  
+  # Error markers (commission, omission)
+  error_markers:
+    # Per-window subdirectories (n5/, n10/, ...) are derived in
+    # utils/config.py::error_markers_window_dirs() from this base dir plus
+    # statistics.error_markers.windows — there is deliberately no single flat
+    # figures/stats/report path any more, since the confirmatory window
+    # changed from a scalar to a list of windows generated every run.
+    dir: Analysis/05_behavioral/outputs/06_error_markers
+  
+  # Time-on-task analysis (H1a: reduced time-on-task effect)
+  time_on_task:
+    dir: Analysis/05_behavioral/outputs/07_time_on_task
+    figures: Analysis/05_behavioral/outputs/07_time_on_task/figures
+    stats: Analysis/05_behavioral/outputs/07_time_on_task/stats
+    report: Analysis/05_behavioral/outputs/07_time_on_task/REPORT.md
+  
+  # Modality analysis (H1b: modality-specific effects)
+  modality:
+    dir: Analysis/05_behavioral/outputs/08_modality_analysis
+    figures: Analysis/05_behavioral/outputs/08_modality_analysis/figures
+    stats: Analysis/05_behavioral/outputs/08_modality_analysis/stats
+    report: Analysis/05_behavioral/outputs/08_modality_analysis/REPORT.md
+  
+  # Sleep-related factors analysis (cofactor influence on drug effects)
+  sleep:
+    dir: Analysis/05_behavioral/outputs/09_sleep_analysis
+    kss:
+      dir: Analysis/05_behavioral/outputs/09_sleep_analysis/kss
+      figures: Analysis/05_behavioral/outputs/09_sleep_analysis/kss/figures
+      stats: Analysis/05_behavioral/outputs/09_sleep_analysis/kss/stats
+    sleep_hours:
+      dir: Analysis/05_behavioral/outputs/09_sleep_analysis/sleep_hours
+      figures: Analysis/05_behavioral/outputs/09_sleep_analysis/sleep_hours/figures
+      stats: Analysis/05_behavioral/outputs/09_sleep_analysis/sleep_hours/stats
+    gsqs:
+      dir: Analysis/05_behavioral/outputs/09_sleep_analysis/gsqs
+      figures: Analysis/05_behavioral/outputs/09_sleep_analysis/gsqs/figures
+      stats: Analysis/05_behavioral/outputs/09_sleep_analysis/gsqs/stats
+    report: Analysis/05_behavioral/outputs/09_sleep_analysis/REPORT.md
+
+  # KSS mediation analysis (Treatment → KSS → Mind State)
+  kss_mediation:
+    dir: Analysis/05_behavioral/outputs/10_kss_mediation_analysis
+    figures: Analysis/05_behavioral/outputs/10_kss_mediation_analysis/figures
+    stats: Analysis/05_behavioral/outputs/10_kss_mediation_analysis/stats
+    report: Analysis/05_behavioral/outputs/10_kss_mediation_analysis/REPORT.md
+
+  # Blinding × Session interaction
+  blinding_session:
+    dir: Analysis/05_behavioral/outputs/11_blinding_session_interaction
+    figures: Analysis/05_behavioral/outputs/11_blinding_session_interaction/figures
+    stats: Analysis/05_behavioral/outputs/11_blinding_session_interaction/stats
+    report: Analysis/05_behavioral/outputs/11_blinding_session_interaction/REPORT.md
+
+  # Session × Perceived Drug × Treatment interaction
+  session_perceived_drug:
+    dir: Analysis/05_behavioral/outputs/20_session_perceived_drug_interaction
+    figures: Analysis/05_behavioral/outputs/20_session_perceived_drug_interaction/figures
+    stats: Analysis/05_behavioral/outputs/20_session_perceived_drug_interaction/stats
+    report: Analysis/05_behavioral/outputs/20_session_perceived_drug_interaction/REPORT.md
+
+  # Correct belief (unblinding) × Treatment: objective markers
+  correct_belief_markers:
+    dir: Analysis/05_behavioral/outputs/19_correct_belief_markers
+    figures: Analysis/05_behavioral/outputs/19_correct_belief_markers/figures
+    stats: Analysis/05_behavioral/outputs/19_correct_belief_markers/stats
+    report: Analysis/05_behavioral/outputs/19_correct_belief_markers/REPORT.md
+
+  # VTC markers (Variance Time Course)
+  vtc_analysis:
+    dir: Analysis/05_behavioral/outputs/12_vtc_analysis
+    figures: Analysis/05_behavioral/outputs/12_vtc_analysis/figures
+    stats: Analysis/05_behavioral/outputs/12_vtc_analysis/stats
+    profiles: Analysis/05_behavioral/outputs/12_vtc_analysis/vtc_profiles
+    report: Analysis/05_behavioral/outputs/12_vtc_analysis/REPORT.md
+
+  # Confidence prompt interaction
+  confidence:
+    dir: Analysis/05_behavioral/outputs/13_confidence_analysis
+    figures: Analysis/05_behavioral/outputs/13_confidence_analysis/figures
+    stats: Analysis/05_behavioral/outputs/13_confidence_analysis/stats
+    report: Analysis/05_behavioral/outputs/13_confidence_analysis/REPORT.md
+
+  # 14: Perceived drug effect as MODULATOR (stepped GEE, no KSS)
+  # Tests: does perceived_drug moderate treatment → mental state?
+  perceived_drug_modulator:
+    dir: Analysis/05_behavioral/outputs/14_perceived_drug_modulator
+    figures: Analysis/05_behavioral/outputs/14_perceived_drug_modulator/figures
+    stats: Analysis/05_behavioral/outputs/14_perceived_drug_modulator/stats
+    report: Analysis/05_behavioral/outputs/14_perceived_drug_modulator/REPORT.md
+
+  # 15: Perceived drug effect as MEDIATOR (mediation paths, no KSS)
+  # Tests: does treatment act on mental states VIA perceived_drug?
+  perceived_drug_mediator:
+    dir: Analysis/05_behavioral/outputs/15_perceived_drug_mediator
+    figures: Analysis/05_behavioral/outputs/15_perceived_drug_mediator/figures
+    stats: Analysis/05_behavioral/outputs/15_perceived_drug_mediator/stats
+    report: Analysis/05_behavioral/outputs/15_perceived_drug_mediator/REPORT.md
+
+  # 16: Parallel mediation — KSS + perceived_drug simultaneously (no isolation)
+  # Tests: which mediator explains more of treatment → mental state?
+  parallel_mediation:
+    dir: Analysis/05_behavioral/outputs/16_parallel_mediation
+    figures: Analysis/05_behavioral/outputs/16_parallel_mediation/figures
+    stats: Analysis/05_behavioral/outputs/16_parallel_mediation/stats
+    report: Analysis/05_behavioral/outputs/16_parallel_mediation/REPORT.md
+
+  # 17: Baseline Pupil Diameter (BPD) as MODULATOR of MPH effect on mental states
+  # Tests: does pre-probe baseline pupil size moderate treatment → mental state?
+  # Data: merges behavioral probe data with pupil/unified_probe_data_cleaned.csv
+  bpd_modulator:
+    dir: Analysis/05_behavioral/outputs/17_bpd_modulator
+    figures: Analysis/05_behavioral/outputs/17_bpd_modulator/figures
+    stats: Analysis/05_behavioral/outputs/17_bpd_modulator/stats
+    report: Analysis/05_behavioral/outputs/17_bpd_modulator/REPORT.md
+
+  # 18: HR and RR as MODERATORS of MPH effect on mental states
+  # Tests: do pre-probe heart rate (hr_mean) and respiration rate (rsp_rate_mean)
+  #        moderate treatment → mental state?
+  # Data: merges behavioral probe data with data/processed/peripheral/unified_probe_data.csv
+  hr_rr_modulator:
+    dir: Analysis/05_behavioral/outputs/18_hr_rr_modulator
+    figures: Analysis/05_behavioral/outputs/18_hr_rr_modulator/figures
+    stats: Analysis/05_behavioral/outputs/18_hr_rr_modulator/stats
+    report: Analysis/05_behavioral/outputs/18_hr_rr_modulator/REPORT.md
+
+  # ---------------------------------------------------------------------------
+  # EXPLORATORY ANALYSES
+  # All outputs go here to keep them clearly separated from confirmatory work
+  # ---------------------------------------------------------------------------
+  exploratory:
+    base_dir: Analysis/05_behavioral/outputs/exploratory
+    figures: Analysis/05_behavioral/outputs/exploratory/figures
+
+    # All individual-difference modulators tested against MPH treatment effect.
+    # Per-modulator GEE outputs land in base_dir/{name}/.
+    # Descriptive figures and LRT heatmap land in base_dir/figures/.
+    modulators:
+      merged_data: data/processed/all_modulators_probe_data.csv
+      items:
+        - name: peso_kg
+          label: "Weight (kg)"
+          scope: subject
+        - name: altura_m
+          label: "Height (m)"
+          scope: subject
+        - name: bmi
+          label: "BMI (kg/m^2)"
+          scope: subject
+        - name: hora_dosis_h
+          label: "Time of pill intake (decimal h)"
+          scope: session
+        - name: tiempo_dosis_sart_min
+          label: "Minutes from pill to SART start"
+          scope: session_sart
+        - name: age
+          label: "Age (years)"
+          scope: subject
+        - name: caffeine_freq
+          label: "Caffeine frequency (0-7)"
+          scope: subject
+        - name: alcohol_freq
+          label: "Alcohol frequency (0-5)"
+          scope: subject
+        - name: cannabis_freq
+          label: "Cannabis frequency (0-5)"
+          scope: subject
+        - name: education_level
+          label: "Education level (1-6)"
+          scope: subject
+        - name: gender_binary
+          label: "Gender (Female vs Male)"
+          scope: subject
+        - name: sleep_hours
+          label: "Sleep hours (night before)"
+          scope: session
+        - name: sleep_quality
+          label: "Sleep quality (GSQS)"
+          scope: session
+        - name: ADHD_total
+          label: "ADHD Total (baseline)"
+          scope: subject
+
+    # Conceptual grouping for the cross-modulator LRT heatmap
+    # Order (top to bottom): demographics, anthropometrics, pharmacokinetics,
+    # substance consumption, sleep, ADHD.
+    modulator_groups:
+      - group: "Sociodemographic"
+        modulators: [age, education_level, gender_binary]
+      - group: "Anthropometric"
+        modulators: [peso_kg, altura_m, bmi]
+      - group: "Pharmacokinetic Timing"
+        modulators: [hora_dosis_h, tiempo_dosis_sart_min]
+      - group: "Substance Consumption"
+        modulators: [caffeine_freq, alcohol_freq, cannabis_freq]
+      - group: "Sleep"
+        modulators: [sleep_hours, sleep_quality]
+      - group: "ADHD"
+        modulators: [ADHD_total]
+
+# Single source of truth for treatment, belief, sleep hours, ADHD scores, and anthropometrics.
+metadata_file: results/metadata.csv
+
+stats_folder: data/stats/probe_analysis     # Statistical analysis outputs
+
+# =============================================================================
+# 👥 PARTICIPANT FILTERING (used by ALL analysis scripts)
+# =============================================================================
+# Removed 2026-08-28 (was 32, not in Analysis/preregistration.md -- an [EXPLORATORY]
+# post-hoc filter). Briefly reverted to 32 by commit b6bae46c the same day by a session
+# working on an unrelated binomial-GLMM task that didn't have context on this change and
+# called it "out of scope" -- but every committed Analysis/05_behavioral/outputs/ result
+# (stats, figures, REPORT.md) reflects the actual N=40 run made with this value at 0.
+# Restored to 0 on 2026-08-31 so config matches the committed, already-run results.
+min_probe_responses_per_session: 0         # Minimum probes per session to include participant
+
+
+# =============================================================================
+# 📐 STATISTICAL MODELS (organized by pipeline)
+# =============================================================================
+# Each pipeline has its own statistical configuration for transparency.
+# Formulas use R syntax. Correction methods: bonferroni | holm | fdr_bh | none
+
+statistics:
+  # Global settings
+  alpha: 0.05                                # Significance threshold
+  correction_method: bonferroni              # Multiple comparison method for all Python LMM pipelines
+                                             # Options: fdr_bh | bonferroni | holm | none
+                                             # R scripts read their own per-analysis key below
+  treatment_reference: "Placebo"             # Reference level for treatment factor in all models
+                                             # Coefficients show MPH effect (b_MPH vs Placebo)
+                                             # Project-wide convention: Placebo is the reference
+                                             # across Behavior, EEG, Pupil and Gaze pipelines so
+                                             # the sign of every treatment beta is comparable.
+  
+  # ---------------------------------------------------------------------------
+  # 01_treatment_analysis: Pharmacological effect (actual drug)
+  # ---------------------------------------------------------------------------
+  treatment_analysis:
+    model: "multinomial_gee"
+    formula: "mental_state ~ treatment"
+    treatment_var: "treatment"              # Actual drug received
+    reference_category: "on-task"
+    corstr: "independence"                   # Working correlation structure
+    correction_method: "bonferroni"              # Multiple comparison correction
+    
+  # ---------------------------------------------------------------------------
+  # 02_belief_analysis: Expectation/placebo effect (perceived drug)
+  # ---------------------------------------------------------------------------
+  belief_analysis:
+    model: "multinomial_gee"
+    # Simple model for forest plots
+    simple_formula: "mental_state ~ belief"
+    # Full model with interaction
+    full_formula: "mental_state ~ treatment * belief + session"
+    treatment_var: "belief"                # Perceived drug (belief)
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    # Belief assessment tests
+    belief_tests:
+      - "chi_square"
+      - "fisher_exact"
+      - "bang_index"
+    
+  # ---------------------------------------------------------------------------
+  # 03_depth_analysis: Treatment effect on immersion (depth as DV)
+  # ---------------------------------------------------------------------------
+  # Preregistered Hypotheses:
+  #   H2:  depth ~ treatment + (1|participant)
+  #   H2a: depth ~ treatment × mental_state + (1|participant)
+  depth_analysis:
+    model: "ordinal_clmm"
+    h2_formula: "depth ~ treatment + (1|participant)"
+    h2a_formula: "depth ~ treatment * mental_state + (1|participant)"
+    treatment_var: "treatment"              # Actual drug received
+    dependent_var: "depth"                   # Ordinal 1-4 scale
+    reference_treatment: "Placebo"
+    reference_mental_state: "on-task"
+    correction_method: "bonferroni"
+    
+  # ---------------------------------------------------------------------------
+  # 04_adhd_analysis: ADHD × Treatment interaction
+  # ---------------------------------------------------------------------------
+  adhd_analysis:
+    model: "multinomial_gee"
+    formula: "mental_state ~ treatment * adhd"
+    treatment_var: "treatment"              # Actual drug for ADHD
+    adhd_var: "adhd_severity"
+    adhd_levels: ["low", "high"]
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+
+  # =============================================================================
+  # ⚡ RT OUTLIER REMOVAL (GLOBAL - used by ALL scripts)
+  # =============================================================================
+  # Applied to reaction times in behavioral marker calculations
+  rt_outlier_method: none           # modified_zscore | zscore | iqr | percentile | none
+  rt_outlier_threshold: 3.5                   # Threshold for outlier detection
+
+  # =============================================================================
+  # PROBE-LEVEL OUTLIER REMOVAL (applied to probe-aggregated markers before LMM)
+  # Mirrors Analysis/04_eeg/markers_analysis/config.yaml outliers: section.
+  # =============================================================================
+  outliers:
+    method: "zscore"              # iqr | zscore | modified_zscore | none
+    threshold: 3.0                # SD threshold
+    scope: "global"               # global | within_subject
+    participant_exclusion_sd: 3   # exclude subjects > N SD from grand mean; null disables
+    min_probes_after_removal: 5   # drop subject if fewer probes remain after removal
+
+  # Error markers (omission_rate, commission_rate, total_error_rate) get their
+  # OWN outlier block, separate from the shared `outliers:` above (used by
+  # RTCV, VTC, and other pipelines) — a deliberate, scoped override, not a
+  # project-wide change. Z-score outlier removal (method/participant_exclusion_sd
+  # above) is inappropriate for these markers: they are sparse, right-skewed
+  # rates (mostly 0, occasional small positive values), and the SHORT
+  # (5-trial, ~12s) pre-probe window specifically makes this worse — at that
+  # window omission_rate is 0 for ~98% of probes, so a global z-score with
+  # threshold 3 flags essentially EVERY non-zero probe as an "outlier" and
+  # removes it, leaving a fully constant (all-zero) column that no model can
+  # fit (verified: the stored M1 coefficient for omission_rate at the 5-trial
+  # window was estimate=0.0 with blank SE/p-value — a degenerate fit, not a
+  # small real effect). Disabled entirely (method=none, participant exclusion
+  # off) rather than retuned, since no z-score threshold is well-motivated for
+  # a variable this close to a floor effect. Read by 06_error_markers_analysis.py
+  # and 06c_error_markers_window_lmm.py (ERROR_PROBE_OUTLIER_* /
+  # ERROR_PARTICIPANT_EXCLUSION_SD in utils/config.py) — applies to ALL THREE
+  # error markers, at every window (full, n05, n10, n20).
+  error_markers_outliers:
+    method: "none"                # iqr | zscore | modified_zscore | none
+    threshold: 3.0                # unused while method=none; kept for schema parity
+    scope: "global"                # unused while method=none
+    participant_exclusion_sd: null # null disables participant-level exclusion
+    min_probes_after_removal: 5    # data-sufficiency floor, not outlier removal — kept
+
+  # =============================================================================
+  # 📊 BEHAVIORAL MARKERS AGGREGATION (optional - used by objective_behavioral_markers_analysis.py)
+  # =============================================================================
+  # When enabled: aggregates trial-level data to probe-level before analysis
+  # When disabled: uses trial-level data directly (legacy behavior)
+  aggregation:
+    enabled: true                            # Enable probe-level aggregation for objective markers
+    trials_before_probe: 5                     # Number of trials before probe to aggregate
+    filter_correct_only: false                # false = all go trials; true = correct go only
+    rt_min_threshold: 0.200                   # Minimum RT (seconds) for valid Go trials
+    min_trials_per_probe: 3                   # Minimum trials required per probe for valid aggregation
+    output_dir: data/aggregated_features/behavior  # Output directory for aggregated data
+    # Note: RT outlier removal uses global rt_outlier_method and rt_outlier_threshold settings
+    
+  # ---------------------------------------------------------------------------
+  # 05_rt_markers: Reaction time analysis (LMM)
+  # ---------------------------------------------------------------------------
+  rt_markers:
+    model: "lmm"
+    # Stepped formulas (M0 → M1 → M2). {measure} is replaced at runtime.
+    # M0_treatment vs M0_mindstate is non-nested (compared via ΔAIC/ΔBIC, exploratory).
+    # LRT(M1, M0_treatment) tests mental-state main effect after treatment;
+    # LRT(M1, M0_mindstate) tests treatment main effect after mental_state;
+    # LRT(M2, M1) tests treatment × mental_state interaction.
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M0_mindstate
+        formula: "{measure}_norm ~ mental_state + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + mental_state + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * mental_state + task"
+    random_effects: "~1"                     # Random intercept per subject
+    groups: "ID"
+    optimizer: "powell"
+    normalize: "global"      # global z-score; within-subject z-scoring conflicts with random intercept
+    correction_method: "bonferroni"
+    # Confidence × mental-state interaction sub-pipeline (exploratory).
+    # Tests whether the mental-state effect on performance depends on how
+    # confident the participant was about their state report (Tony/Marcela feedback).
+    # Chain: M1 → M2_conf_main (+ confidence_z) → M3_conf_x_state (state*conf)
+    #        → M4_triple (treatment*state*conf — 3-way)
+    # Key LRT: M3_vs_M2 (conf×state), M4_vs_M3 (treatment×state×conf triple)
+    confidence_sensitivity:
+      enabled: true
+      confidence_col: "confidence_key"        # Raw ordinal 1-4 scale
+      normalize_confidence: "global"          # global z-score
+      exploratory: true
+      stepped_formulas:
+        - name: M1_additive
+          formula: "{measure}_norm ~ treatment + mental_state + task"
+        - name: M2_conf_main
+          formula: "{measure}_norm ~ treatment + mental_state + confidence_z + task"
+        - name: M3_conf_x_state
+          formula: "{measure}_norm ~ treatment + mental_state * confidence_z + task"
+        - name: M4_triple
+          formula: "{measure}_norm ~ treatment * mental_state * confidence_z + task"
+
+  # ---------------------------------------------------------------------------
+  # 06_error_markers: Error rate analysis (LMM)
+  # ---------------------------------------------------------------------------
+  error_markers:
+    model: "lmm"
+    # Pre-probe windows (last N trials before each probe), applied in
+    # 06_error_markers_analysis.py::load_data() and inherited by the primary
+    # binomial GLMM (06d, which calls that same load_data()). BOTH windows in
+    # `values` are generated every run, each into its own
+    # outputs/06_error_markers/n{N}/ directory; `confirmatory` marks which one
+    # is the paper's primary result (read by every downstream consumer of
+    # ERROR_MARKERS_FIGURES_DIR/STATS_DIR) — the other is an equally official
+    # parallel result, not a sensitivity arm.
+    #
+    # CHANGED 2026-08-25 (was: single scalar trials_before_probe: 10, itself a
+    # 2026-08-21 change from the prior full-segment default). n=5 restored as
+    # confirmatory per explicit user instruction, exactly matching the RT
+    # markers' windowed definition (aggregation.trials_before_probe=5 above);
+    # n=10 kept as a parallel official window rather than the sole default.
+    # The exploratory [5,10,20]+full sweep below (window_sensitivity, used by
+    # 06c/06e/06h) is unrelated and unchanged — it answers "how sensitive is
+    # the result to window choice", not "what is the confirmatory window". See
+    # PAPER_PIPELINE_REPORT.md and [[project_error_markers_window_decision]]
+    # memory for the full history.
+    windows:
+      values: [5, 10]
+      confirmatory: 5
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M0_mindstate
+        formula: "{measure}_norm ~ mental_state + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + mental_state + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * mental_state + task"
+    random_effects: "~1"
+    groups: "ID"
+    optimizer: "powell"
+    normalize: false
+    correction_method: "bonferroni"
+    # -------------------------------------------------------------------------
+    # Manual per-cell exclusions (single source of truth for ALL omission/
+    # commission models — the LMM, binomial GLMM, beta-binomial and the window
+    # sensitivities all read this block).
+    #
+    # Each entry blanks ONE subject×session×task observation for ONE measure
+    # only (other measures in the same cell are kept). Set `apply: false` to
+    # reproduce every model WITHOUT the exclusion — the with/without runs are
+    # the transparency requirement for data exclusions (guardrail §9).
+    #
+    # sub-03 / ses-a / sartvisual omission_rate ≈ 0.80 across its 15 probe
+    # segments (grand cell-mean ≈ 0.01, SD ≈ 0.07 → z ≈ +11.6): an extreme
+    # statistical outlier reflecting near-total task disengagement in that one
+    # session. The same subject's other three session×task cells are normal
+    # (omission ≈ 0.003–0.03), so only this cell is removed.
+    manual_exclusions:
+      apply: true
+      match_keys: ["ID", "session", "task"]
+      cells:
+        - {measure: omission_rate, ID: 3, session: "a", task: "sartvisual",
+           reason: "statistical outlier (omission ~0.80, z ~ +11.6 vs grand cell mean)"}
+    # Exploratory: re-fit the error-marker models on fixed pre-probe windows
+    # (last N trials before probe) instead of the full inter-probe segment,
+    # to quantify how the windowing choice affects the result. Run by
+    # 06c_error_markers_window_lmm.py, which fits BOTH families per window
+    # (binomial GLMM, primary — reusing 06d's fitter, so the n=5 arm is the
+    # exact same model on the exact same data as the confirmatory n5/ result
+    # — and the Gaussian LMM companion), mirroring the confirmatory n{N}/ vs.
+    # n{N}/lmm_gaussian/ split. Fixed 2026-09-09: previously Gaussian-only and
+    # not wired into run_all_analyses.sh, so its outputs had gone stale
+    # (N=37, pre probe-filter-removal) relative to the N=40 confirmatory —
+    # see PAPER_PIPELINE_REPORT.md's 2026-09-09 entry.
+    window_sensitivity:
+      enabled: true
+      windows: [5, 10, 20]      # pre-probe windows to evaluate (last N trials)
+      include_full_segment: true  # also re-fit on the full segment as reference
+    # Binomial GLMM (logit link) — statistically correct model for the error
+    # rates, which are proportions of Bernoulli trials. Models successes/trials
+    # so each probe is weighted by its number of relevant trials (go for
+    # omission, nogo for commission). Uses the same trials_before_probe window
+    # as the LMM above (06d reuses 06's load_data()). total_error_rate now fit
+    # via pooled go+nogo denominator (see marker list below) but flagged
+    # non-confirmatory due to mixing two trial types into one denominator.
+    binomial_glmm:
+      enabled: true
+      correction_method: "bonferroni"   # within-model, matches the LMM pipeline
+      markers:
+        # confirmatory: true  -> binomial GLMM is PRIMARY, feeds combined
+        #                        plots / cross_marker_reversal.
+        # confirmatory: false -> binomial GLMM is exploratory/sensitivity
+        #                        only (forest plot generated, no combined
+        #                        plot, never wired downstream); the
+        #                        Gaussian LMM (06_error_markers_analysis.py)
+        #                        stays that measure's primary analysis.
+        - {name: commission_rate, success: commissions, trials: nogo_trials, confirmatory: true}
+        - {name: omission_rate,   success: omissions,   trials: go_trials,   confirmatory: true}
+        # total_error_rate pools go+nogo into ONE denominator
+        # (total_trials = go_trials + nogo_trials, total_errors =
+        # commissions + omissions) — a deliberate deviation from a strict
+        # per-trial-type binomial (which would need two separate error
+        # processes), treating a commission and an omission as
+        # interchangeable "any error on this trial" events. Because of
+        # this, it is EXPLORATORY ONLY (confirmatory: false) — never
+        # primary, never wired into combined plots, the cross-marker
+        # heatmap, or cross_marker_reversal. Documented per CLAUDE.md §9
+        # (no silent forking); user-confirmed 2026-08-28.
+        - {name: total_error_rate, success: total_errors, trials: total_trials, confirmatory: false}
+      stepped_formulas:
+        - {name: M0_treatment,   formula: "resp ~ treatment + task + (1 | participant_id)"}
+        - {name: M0_mindstate,   formula: "resp ~ mental_state + task + (1 | participant_id)"}
+        - {name: M1_additive,    formula: "resp ~ treatment + mental_state + task + (1 | participant_id)"}
+        - {name: M2_interaction, formula: "resp ~ treatment * mental_state + task + (1 | participant_id)"}
+      # Explicit per-marker override of the winning-model rule, for the
+      # COMBINED plot only (06d's own forest plot, create_stepped_forest_plot,
+      # still shows M0/M1/M2 side by side regardless). Mirrors
+      # cross_marker_reversal/config.yaml's coefficients.force_additive
+      # (same measure, same reasoning): commission_rate's M2_interaction
+      # step is statistically significant but user-reviewed as having
+      # nothing visually interesting in the interaction panel — the
+      # additive (Path A) combined plot is preferred (2026-08-31).
+      force_additive_combined: [commission_rate]
+    confidence_sensitivity:
+      enabled: true
+      confidence_col: "confidence_key"
+      normalize_confidence: "global"
+      exploratory: true
+      stepped_formulas:
+        - name: M1_additive
+          formula: "{measure}_norm ~ treatment + mental_state + task"
+        - name: M2_conf_main
+          formula: "{measure}_norm ~ treatment + mental_state + confidence_z + task"
+        - name: M3_conf_x_state
+          formula: "{measure}_norm ~ treatment + mental_state * confidence_z + task"
+        - name: M4_triple
+          formula: "{measure}_norm ~ treatment * mental_state * confidence_z + task"
+
+  # ---------------------------------------------------------------------------
+  # 07_time_on_task_analysis: Time-on-task effect (H1a)
+  # ---------------------------------------------------------------------------
+  # Preregistered Hypothesis H1a: Reduced Time-on-Task Effect
+  # Tests if methylphenidate reduces the time-on-task effect on off-task reports
+  # Model comparison: simple → additive → interaction (Wald chi-square test, GEE standard)
+  time_on_task_analysis:
+    model: "multinomial_gee"
+    # Categorical analysis (sart_order: 1 vs 2)
+    formula_simple: "mental_state ~ treatment"
+    formula_additive: "mental_state ~ treatment + sart_order"
+    formula_interaction: "mental_state ~ treatment * sart_order"
+    # Continuous analysis (time_on_task: trial counter)
+    formula_continuous: "mental_state ~ treatment * time_on_task"
+    treatment_var: "treatment"                # Actual drug received
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+  
+  # ---------------------------------------------------------------------------
+  # 08_modality_analysis: Modality-specific effects (H1b)
+  # ---------------------------------------------------------------------------
+  # Preregistered Hypothesis H1b: Modality-Specific Effects
+  # Tests if treatment effects on mental states are more pronounced for
+  # visual SART than auditory SART
+  # Model comparison: simple → additive → interaction (Wald tests)
+  modality_analysis:
+    model: "multinomial_gee"
+    # Stepped model comparison
+    formula_simple: "mental_state ~ treatment"
+    formula_additive: "mental_state ~ treatment + modality"
+    formula_interaction: "mental_state ~ treatment * modality"
+    treatment_var: "treatment"                # Actual drug received
+    modality_var: "task"                     # sartvisual vs sartauditiva
+    modality_levels: ["sartauditiva", "sartvisual"]  # Reference = auditory
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+  
+  # ---------------------------------------------------------------------------
+  # 09_sleep_analysis: Sleep-related cofactors
+  # ---------------------------------------------------------------------------
+  # Tests if sleep-related variables modulate drug effects on mental states
+  # Two sub-analyses: KSS (block-level) and Sleep Hours (session-level)
+  # Model comparison: simple → additive → interaction (Wald tests)
+  sleep_analysis:
+    model: "multinomial_gee"
+    treatment_var: "treatment"                # Actual drug received
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    # KSS sub-analysis (Karolinska Sleepiness Scale, 1-9, block-level)
+    kss:
+      formula_simple: "mental_state ~ treatment"
+      formula_additive: "mental_state ~ treatment + kss"
+      formula_interaction: "mental_state ~ treatment * kss"
+      variable: "kss"                        # sleep_key from behavioral data
+      type: "continuous"                     # z-scored for modeling
+    # Sleep hours sub-analysis (self-reported hours, session-level)
+    sleep_hours:
+      formula_simple: "mental_state ~ treatment"
+      formula_additive: "mental_state ~ treatment + sleep_hours"
+      formula_interaction: "mental_state ~ treatment * sleep_hours"
+      variable: "sleep_hours"                # From experiment tracking Excel
+      type: "continuous"                     # z-scored for modeling
+      excel_file: "results/Tareas exp mind-wandering.xlsx"
+      col_index_session_a: 13                # Column N (0-indexed) for session A
+      col_index_session_b: 30                # Column AE (0-indexed) for session B
+
+  # ---------------------------------------------------------------------------
+  # 10_kss_mediation_analysis: KSS as mediator of treatment on mental states
+  # ---------------------------------------------------------------------------
+  # Mediation: Treatment → KSS → Mental State, controlling for sleep hours
+  # Path a: kss ~ treatment + sleep_hours (LMM)
+  # Path c (total): mental_state ~ treatment (multinomial GEE)
+  # Path b+c': mental_state ~ treatment + kss + sleep_hours (multinomial GEE)
+  # Indirect effect: a × b per mental state (Monte Carlo CI + percentile p-value),
+  # with FDR-BH across the 5 mental-state comparisons.
+  kss_mediation_analysis:
+    model: "mediation_gee"
+    treatment_var: "treatment"                # Actual drug received
+    mediator: "kss"                          # KSS as mediator
+    covariate: "sleep_hours"                 # Control for sleep hours
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    path_a_formula: "kss ~ treatment + sleep_hours"       # LMM
+    path_c_formula: "mental_state ~ treatment"            # GEE total
+    path_bc_formula: "mental_state ~ treatment + kss + sleep_hours"  # GEE direct+mediator
+    # Indirect-effect inference via Monte Carlo on the product distribution of
+    # a × b (Preacher & Selig 2012 style). CI is the 2.5/97.5 percentile of the
+    # MC draws; p-value is 2 × min(P(ab≤0), P(ab≥0)).
+    mc_draws: 10000                          # Number of Monte Carlo draws
+    mc_seed: 42                              # Explicit RNG seed (reproducibility)
+
+  # ---------------------------------------------------------------------------
+  # 11_blinding_session_interaction: Blinding and Session interaction
+  # ---------------------------------------------------------------------------
+  # Tests if treatment effects on mental states differ by session (a vs b)
+  # Model comparison: simple → additive → interaction (Wald tests)
+  blinding_session_interaction:
+    model: "multinomial_gee"
+    # Stepped model comparison
+    formula_simple: "mental_state ~ treatment"
+    formula_additive: "mental_state ~ treatment + session"
+    formula_interaction: "mental_state ~ treatment * session"
+    treatment_var: "treatment"               # Actual drug received
+    session_var: "session"                   # "a" vs "b"
+    session_levels: ["a", "b"]               # Reference = "a"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+
+  # ---------------------------------------------------------------------------
+  # 20_session_perceived_drug_interaction: Treatment × Session × Perceived Drug
+  # ---------------------------------------------------------------------------
+  # Tests whether the session-order treatment interaction (pipeline 11) is
+  # explained by perceived drug effect (subjective 1-9 rating, within-subjects).
+  # Unlike correct_belief (between-subjects), perceived_drug varies within
+  # subjects across sessions, so joint models are estimable.
+  #   M0: mental_state ~ treatment
+  #   M1: mental_state ~ treatment * session              (order-only)
+  #   M2: mental_state ~ treatment * perceived_drug_z     (perceived-only)
+  #   M3: mental_state ~ treatment * session + perceived_drug_z  (session + perc.)
+  #   M4: mental_state ~ treatment * session + treatment * perceived_drug_z
+  session_perceived_drug_interaction:
+    model: "multinomial_gee"
+    treatment_var: "treatment"
+    session_var: "session"
+    perceived_var: "perceived_drug_z"        # z-scored perceived_drug (1-9 scale)
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+
+  # ---------------------------------------------------------------------------
+  # EXPLORATORY: pharmacokinetic_modulators
+  # Stepped GEE per modulator (same structure as sleep_analysis):
+  #   M0: mental_state ~ treatment
+  #   M1: mental_state ~ treatment + modulator
+  #   M2: mental_state ~ treatment * modulator
+  # Wald tests at each step (GEE equivalent of LRT)
+  # ---------------------------------------------------------------------------
+  pharmacokinetic_modulators:
+    model: "multinomial_gee"
+    formula_m0: "mental_state ~ treatment"
+    formula_m1: "mental_state ~ treatment + {modulator}"
+    formula_m2: "mental_state ~ treatment * {modulator}"
+    treatment_var: "treatment"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    exploratory: true   # mark all findings as exploratory
+
+  # ---------------------------------------------------------------------------
+  # 12_vtc_analysis: Variance Time Course Analysis (LMM)
+  # ---------------------------------------------------------------------------
+  vtc_analysis:
+    model: "lmm"
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M0_mindstate
+        formula: "{measure}_norm ~ mental_state + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + mental_state + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * mental_state + task"
+    random_effects: "~1"
+    groups: "ID"
+    optimizer: "powell"
+    normalize: false
+    correction_method: "bonferroni"
+    fwhm_trials: 3                           # Full-Width at Half-Maximum for Gaussian smoothing
+    confidence_sensitivity:
+      enabled: true
+      confidence_col: "confidence_key"
+      normalize_confidence: "global"
+      exploratory: true
+      stepped_formulas:
+        - name: M1_additive
+          formula: "{measure}_norm ~ treatment + mental_state + task"
+        - name: M2_conf_main
+          formula: "{measure}_norm ~ treatment + mental_state + confidence_z + task"
+        - name: M3_conf_x_state
+          formula: "{measure}_norm ~ treatment + mental_state * confidence_z + task"
+        - name: M4_triple
+          formula: "{measure}_norm ~ treatment * mental_state * confidence_z + task"
+
+  # ---------------------------------------------------------------------------
+  # 14_perceived_drug_modulator: stepped GEE, perceived_drug as moderator (no KSS)
+  # ---------------------------------------------------------------------------
+  # Does perceived_drug moderate treatment's effect on mental states?
+  # M0_drug:  mental_state ~ perceived_drug
+  # M0_treat: mental_state ~ treatment
+  # M1:       mental_state ~ treatment + perceived_drug
+  # M2:       mental_state ~ treatment * perceived_drug
+  perceived_drug_modulator_analysis:
+    model: "multinomial_gee"
+    treatment_var: "treatment"
+    moderator: "perceived_drug"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 17_bpd_modulator: stepped GEE, baseline pupil diameter as moderator
+  # ---------------------------------------------------------------------------
+  # Does pre-probe baseline pupil diameter moderate treatment's effect on mental states?
+  # Pupil source: data/processed/pupil/unified_probe_data_cleaned.csv
+  # Merge key:    [ID, session, task, probe] ↔ [ID, session, task, probe_index]
+  # M0_bpd:   mental_state ~ bpd_baseline_z
+  # M0_treat: mental_state ~ treatment
+  # M1:       mental_state ~ treatment + bpd_baseline_z
+  # M2:       mental_state ~ treatment * bpd_baseline_z
+  bpd_modulator_analysis:
+    model: "multinomial_gee"
+    treatment_var: "treatment"
+    moderator: "bpd_baseline_px"
+    moderator_z: "bpd_baseline_z"
+    pupil_data: "data/processed/pupil/unified_probe_data_cleaned.csv"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 19_correct_belief_markers: Treatment × Correct Belief on objective performance
+  # ---------------------------------------------------------------------------
+  # Does unblinding (correct drug guess) moderate MPH effects on RTCV, errors, VTc?
+  # M0: {measure}_norm ~ treatment + task
+  # M1: {measure}_norm ~ treatment + correct_belief + task
+  # M2: {measure}_norm ~ treatment * correct_belief + task
+  correct_belief_markers:
+    model: "lmm"
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + correct_belief + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * correct_belief + task"
+    lrt_pairs:
+      - "null": M0_treatment
+        alt: M1_additive
+        label: M1_vs_M0
+        description: "Correct belief main effect on performance"
+        exploratory: false
+      - "null": M1_additive
+        alt: M2_interaction
+        label: M2_vs_M1
+        description: "Treatment × correct_belief interaction on performance"
+        exploratory: false
+    random_effects: "~1"
+    groups: "ID"
+    optimizer: "powell"
+    normalize: false
+    correction_method: "bonferroni"
+    fwhm_trials: 3
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 18_hr_rr_modulator: stepped GEE, heart rate and respiration rate as moderators
+  # ---------------------------------------------------------------------------
+  # Do pre-probe hr_mean or rsp_rate_mean moderate treatment's effect on mental states?
+  # Peripheral source: data/processed/peripheral/unified_probe_data.csv
+  # Merge key:        [ID, session, task, probe] ↔ [ID, session, task, probe_index]
+  # For each moderator separately:
+  # M0_mod:   mental_state ~ moderator_z
+  # M0_treat: mental_state ~ treatment
+  # M1:       mental_state ~ treatment + moderator_z
+  # M2:       mental_state ~ treatment * moderator_z
+  hr_rr_modulator_analysis:
+    model: "multinomial_gee"
+    treatment_var: "treatment"
+    moderators:
+      - name: "hr_mean"
+        label: "Heart Rate (bpm)"
+        z_col: "hr_mean_z"
+      - name: "rsp_rate_mean"
+        label: "Respiration Rate (rpm)"
+        z_col: "rsp_rate_mean_z"
+    peripheral_data: "data/processed/peripheral/unified_probe_data.csv"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 15_perceived_drug_mediator: mediation paths, perceived_drug as mediator (no KSS)
+  # ---------------------------------------------------------------------------
+  # Does treatment act on mental states VIA perceived_drug?
+  # Path a:  perceived_drug ~ treatment                      [LMM]
+  # Path c:  mental_state ~ treatment                        [GEE total]
+  # Path bc: mental_state ~ treatment + perceived_drug       [GEE]
+  # Path d:  mental_state ~ perceived_drug                   [GEE, perception-only]
+  # Indirect = a × b (Bonferroni across mental states, consistent with pipeline)
+  perceived_drug_mediator_analysis:
+    model: "mediation_gee"
+    treatment_var: "treatment"
+    mediator: "perceived_drug"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    path_a_formula: "perceived_drug ~ treatment"
+    path_c_formula: "mental_state ~ treatment"
+    path_bc_formula: "mental_state ~ treatment + perceived_drug"
+    path_d_formula: "mental_state ~ perceived_drug"
+    mc_draws: 10000
+    mc_seed: 42
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 16_parallel_mediation: KSS and perceived_drug as PARALLEL mediators
+  # ---------------------------------------------------------------------------
+  # Does treatment act on mental states simultaneously via BOTH KSS and perceived_drug?
+  # Path a1: perceived_drug_z ~ treatment + (1|participant_id)  [LMM]
+  # Path a2: kss_z            ~ treatment + (1|participant_id)  [LMM]
+  # Path c:  mental_state ~ treatment                           [GEE total]
+  # Path bc: mental_state ~ treatment + perceived_drug_z + kss_z [GEE parallel]
+  # Path d1: mental_state ~ treatment + perceived_drug_z        [GEE drug only]
+  # Path d2: mental_state ~ treatment + kss_z                   [GEE kss only]
+  # Indirect a1×b_drug and a2×b_kss via Monte Carlo; Bonferroni per mediator family.
+  parallel_mediation_analysis:
+    model: "parallel_mediation_gee"
+    treatment_var: "treatment"
+    mediator_1: "perceived_drug"
+    mediator_2: "kss"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    mc_draws: 10000
+    mc_seed: 42
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 07a_errors_mindstate: total error rate as mediator of treatment on mental states
+  # ---------------------------------------------------------------------------
+  # Mediation: Treatment → total_error_rate → Mental State
+  # Path a: total_error_rate_z ~ treatment + covariates (LMM)
+  # Path c (total): mental_state ~ treatment + task (multinomial GEE)
+  # Path bc: mental_state ~ treatment + total_error_rate_z + sleep_hours_z + task (GEE)
+  errors_mindstate_analysis:
+    model: "mediation_gee"
+    treatment_var: "treatment"
+    mediator: "total_error_rate"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    mc_draws: 10000
+    mc_seed: 42
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 07b_rtcv_mindstate: RTCV as mediator of treatment on mental states
+  # ---------------------------------------------------------------------------
+  # Mediation: Treatment → RTCV → Mental State
+  # Path a: rtcv_z ~ treatment + covariates (LMM)
+  # Path c (total): mental_state ~ treatment + task (multinomial GEE)
+  # Path bc: mental_state ~ treatment + rtcv_z + sleep_hours_z + task (GEE)
+  rtcv_mindstate_analysis:
+    model: "mediation_gee"
+    treatment_var: "treatment"
+    mediator: "rtcv"
+    reference_category: "on-task"
+    corstr: "independence"
+    correction_method: "bonferroni"
+    mc_draws: 10000
+    mc_seed: 42
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 08_parallel_confirmatory_mega: ALL significant confirmatory mediators (Model A)
+  # 09_parallel_champions: One champion per modality (Model B)
+  # ---------------------------------------------------------------------------
+  # Both scripts read this block. See Analysis/mediational/scripts/08_*.py/.R
+  # and 09_*.py/.R for implementation.
+  #
+  # mediator_sources: each entry maps a modality label to one or more CSV paths
+  #   (confirmatory_stepped_results.csv or lmm_stepped_results.csv).
+  #   The selection script filters: effect_type contains "treatment" AND
+  #   model == "M1_additive" (or "M0_treatment" as fallback) AND
+  #   significant_corrected == True.
+  #
+  # exclude_mediator_patterns: Python-compatible regex patterns applied to the
+  #   "measure" column of the stepped_results CSVs. Any measure matching ANY
+  #   pattern is excluded.
+  #
+  # manual_exclude_measures: hard list of measure names to exclude regardless
+  #   of significance (useful for dropping redundant markers, e.g. "RT_mean"
+  #   when "RTCV" already represents RT variability). Empty by default.
+  #
+  # pupil_dataset: "cleaned" uses unified_probe_data_cleaned.csv (stricter QA);
+  #   "preregistered" uses unified_probe_data.csv (original QA).
+  # gaze_dataset: "state" uses unified_state_probe_data.csv (state-locked gaze);
+  #   "evoked" uses unified_probe_data.csv (evoked gaze).
+  #
+  # eeg_epoch_type: "state" for state-epoch EEG markers (alpha, theta);
+  #   "evoked" for evoked markers (P1, P3).  Most confirmatory markers are state.
+  #
+  parallel_confirmatory_mediation:
+    mc_draws: 10000
+    mc_seed: 42
+    correction_method: "bonferroni"    # bonferroni | fdr_bh | holm | none
+    pupil_dataset: "cleaned"           # cleaned | preregistered
+    gaze_dataset: "state"              # state | evoked
+    eeg_epoch_type: "state"            # state | evoked (for EEG marker loading)
+
+    # Regex patterns (case-insensitive) matched against the "measure" column.
+    # Measures matching ANY pattern are excluded from mediation.
+    exclude_mediator_patterns:
+      - "^(scl_|scr_|eda_)"           # EDA failed in most subjects — excluded by default
+
+    # Hard-coded exclusion list (exact measure names). Leave empty unless needed.
+    # Example: ["RT_mean"]  removes RT_mean when RTCV already captures RT variability.
+    manual_exclude_measures: []
+
+    # Sources for automatic mediator selection. The script reads each CSV and
+    # filters for significant treatment effects in the winning additive model.
+    mediator_sources:
+      - modality: peripheral
+        path: "Analysis/07_peripheral/stats/outputs/01_peripheral_lmm/stats/confirmatory_stepped_results.csv"
+      - modality: pupil
+        path: "Analysis/06_eyetracking/pupil/stats/outputs/01_pupil_lmm_cleaned/stats/confirmatory_stepped_results.csv"
+      - modality: gaze_evoked
+        path: "Analysis/06_eyetracking/gaze/stats/outputs/01_evoked_confirmatory/stats/confirmatory_stepped_results.csv"
+      - modality: gaze_state
+        path: "Analysis/06_eyetracking/gaze/stats/outputs/03_state_confirmatory/stats/confirmatory_stepped_results.csv"
+      - modality: behavior_rt
+        path: "Analysis/05_behavioral/outputs/05_rt_markers/stats/lmm_stepped_results.csv"
+      - modality: behavior_err
+        path: "Analysis/05_behavioral/outputs/06_error_markers/stats/lmm_stepped_results.csv"
+      - modality: eeg_frontal_alpha
+        path: "Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/frontal_alpha_lmm_stepped_results.csv"
+      - modality: eeg_frontal_theta
+        path: "Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/frontal_theta_lmm_stepped_results.csv"
+      - modality: eeg_posterior_alpha
+        path: "Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/posterior_alpha_lmm_stepped_results.csv"
+      - modality: eeg_posterior_theta
+        path: "Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/posterior_theta_lmm_stepped_results.csv"
+      - modality: eeg_frontal_theta_beta_ratio
+        path: "Analysis/04_eeg/markers_analysis/outputs/confirmatory/stats/frontal_theta_beta_ratio_lmm_stepped_results.csv"
+
+    # EEG features directory (relative to repo root)
+    eeg_features_dir: "data/features"
+
+    # Modality grouping used by Model B (champion selection).
+    # All measures from mediator_sources with the same modality_group are
+    # compared against each other; the one with the smallest indirect p_corrected
+    # is the champion. Modality groups that reduce to a single winner do not need
+    # to be listed — they auto-champion.
+    modality_groups:
+      - group: peripheral
+        modalities: [peripheral]
+      - group: pupil
+        modalities: [pupil]
+      - group: gaze
+        modalities: [gaze_evoked, gaze_state]
+      - group: behavior
+        modalities: [behavior_rt, behavior_err]
+      - group: eeg
+        modalities: [eeg_frontal_alpha, eeg_frontal_theta, eeg_posterior_alpha,
+                     eeg_posterior_theta, eeg_frontal_theta_beta_ratio]
+
+  # ---------------------------------------------------------------------------
+  # 07b_time_on_task_performance_lmm: EXPLORATORY — performance markers as DVs
+  # ---------------------------------------------------------------------------
+  # Tests how sart_order, time_on_task, and time_on_sart modulate performance
+  # markers (RTCV, commission_rate, omission_rate, prop_out_zone),
+  # controlling for treatment and task.  One LMM per (measure × time_predictor).
+  # Data: Analysis/05_behavioral/outputs/07_time_on_task/stats/performance_metrics_data.csv
+  # Stepped: M0 (treatment) → M1 (+ time) → M2 (× time)
+  # EXPLORATORY — not preregistered.
+  time_on_task_performance_lmm:
+    model: "lmm"
+    data_path: "Analysis/05_behavioral/outputs/07_time_on_task/stats/performance_metrics_data.csv"
+    measures:
+      - name: RTCV
+        label: "RTCV"
+        normalize: "global"
+        output_subdir: "rtcv"
+      - name: commission_rate
+        label: "Commission Rate"
+        normalize: false
+        output_subdir: "commission_rate"
+      - name: omission_rate
+        label: "Omission Rate"
+        normalize: false
+        output_subdir: "omission_rate"
+      - name: prop_out_zone
+        label: "VTC Out-of-Zone"
+        normalize: false
+        output_subdir: "vtc_out_zone"
+    time_predictors:
+      - name: sart_order
+        label: "SART Order"
+        type: categorical
+        reference: 1
+        col_z: null
+      - name: time_on_task
+        label: "Time-on-Task"
+        type: continuous
+        col_z: "time_on_task_z"
+      - name: time_on_sart
+        label: "Time-on-SART"
+        type: continuous
+        col_z: "time_on_sart_z"
+      - name: sart_order_x_time_on_sart
+        label: "Block × SART Time"
+        type: compound
+        col_z: "time_on_sart_z"
+    random_effects: "~1"
+    groups: "ID"
+    optimizer: "powell"
+    correction_method: "bonferroni"
+    exploratory: true
+
+  # ---------------------------------------------------------------------------
+  # 13_confidence_analysis: Treatment effect on confidence prompt
+  # ---------------------------------------------------------------------------
+  confidence_analysis:
+    model: "ordinal_clmm"
+    h2_formula: "confidence ~ treatment + (1|participant)"
+    h2a_formula: "confidence ~ treatment * mental_state + (1|participant)"
+    treatment_var: "treatment"              # Actual drug received
+    dependent_var: "confidence"               # Ordinal 1-4 scale
+    reference_treatment: "Placebo"
+    reference_mental_state: "on-task"
+    correction_method: "bonferroni"
+
+
+# =============================================================================
+# 🎨 VISUALIZATION SETTINGS (used by ALL analysis scripts)
+# =============================================================================
+# Color schemes for plots and figures - NPG (Nature Publishing Group) palette
+# From ggsci::pal_npg("nrc") - Nature Review Cancer color scheme
+colors:
+  npg_1: "#E64B35"                          # Red/coral - primary accent
+  npg_2: "#4DBBD5"                          # Turquoise - Methylphenidate
+  npg_3: "#00A087"                          # Teal green
+  npg_4: "#3C5488"                          # Navy blue - Placebo
+  npg_5: "#F39B7F"                          # Light salmon
+  npg_6: "#8491B4"                          # Blue lavender
+  npg_7: "#91D1C2"                          # Mint green
+  npg_8: "#DC0000"                          # Dark red
+  npg_9: "#7E6148"                          # Brown
+  npg_10: "#B09C85"                         # Beige/tan
+  # Heatmap colormap endpoint (white → this color)
+  heatmap_color: "#4DBBD5"                  # Turquoise (NPG) - for belief matrix continuous cmap
+  # Legacy aliases for backwards compatibility
+  pink: "#E64B35"                           # Maps to npg_1 (red)
+  lblue: "#4DBBD5"                          # Maps to npg_2 (turquoise)
+  grey: "#3C5488"                           # Maps to npg_4 (navy)
+  green: "#00A087"                          # Maps to npg_3 (teal)
+  orange: "#F39B7F"                         # Maps to npg_5 (salmon)
+
+# Treatment condition palettes - NPG colors
+treatment_palette: ["#3C5488", "#4DBBD5"]   # [Placebo (navy), Methylphenidate (turquoise)]
+depth_palette: ["#00A087", "#F39B7F"]       # [low (teal), high (salmon)]
+
+# Figure defaults
+figure:
+  default_figsize: [8, 8]                   # Default figure size [width, height]
+  dpi: 500                                   # Resolution for saved figures
+
+# Raincloud plot specific defaults
+raincloud:
+  bw: 0.5                                    # Bandwidth for violin KDE (Scott factor; higher = smoother)
+  width_viol: 0.6                            # Width of violin plots
+  alpha: 0.65                                # Transparency
+  dodge: true                                # Dodge overlapping groups
+  pointplot: true                            # Show point plots
+  move: 0.05                                 # Point plot offset (smaller = scatter closer to violin)
+  width_box: 0.0                             # Boxplot width (0.0 = hidden, violin + scatter only)
+
+# Forest plot settings
+forest_plot:
+  figsize: [10, 6]                           # Default figure size [width, height]
+  point_size: 80                             # Marker size for estimates
+  line_width: 2.5                            # CI line width
+  colors:
+    main_effect: "#3C5488"                   # Navy blue for main effects (NPG)
+    interaction_effect: "#E64B35"            # Red/coral for interaction effects (NPG)
+    treatment_effect: "#4DBBD5"              # Turquoise for treatment effects (NPG)
+    moderator_effect: "#00A087"              # Teal for moderator effects (NPG)
+    significant: "#DC0000"                   # Dark red for significant effects (NPG)
+    non_significant: "#B09C85"             # Beige for non-significant (NPG)
+  # Effect type palette (for hue-based forest plots) - NPG colors
+  effect_palette:
+    treatment: "#4DBBD5"                     # Turquoise for treatment (NPG)
+    depth: "#00A087"                         # Teal for depth moderator (NPG)
+    adhd: "#00A087"                          # Teal for ADHD moderator (NPG)
+    interaction: "#E64B35"                  # Red/coral for interactions (NPG)
+    significant: "#DC0000"                   # Dark red for significant effects (NPG)
+    non_significant: "#B09C85"               # Beige for non-significant effects (NPG)
+    null_line: "#7E6148"                     # Brown for null effect line (NPG)
+  markers:
+    main: "o"                                # Circle for main effects
+    interaction: "s"                         # Square for interaction effects
+    treatment: "D"                           # Diamond for treatment effects
+  alpha:
+    significant: 1.0                         # Full opacity for significant
+    non_significant: 0.4                     # Reduced opacity for non-significant
+  treatment_alpha: [0.4, 0.85]               # Alpha for Placebo vs MPH respectively
+  # Stepped forest plot (horizontal model comparison panels)
+  stepped:
+    figsize_per_panel: [6, 8]                # Width × height per model panel
+    show_formula: true                       # Display model formula in panel title
+    show_ll: true                            # Display Log-Likelihood
+    show_lrt: true                           # Display LRT chi2, df, p
+
+# Paired combined-plot layout — two `create_combined_horizontal_lmm_plot` panels
+# (two different DVs) composited side by side with ONE shared y-axis and ONE
+# shared legend, mirroring Analysis/04_eeg/markers_analysis's Frontal/Posterior
+# paired figures. Each base panel is rendered standalone, rasterized, cropped
+# and rescaled, then stitched — not two independent images pasted together.
+paired_plot:
+  panel_width_scale: 0.48                  # each base panel narrowed to this fraction before compositing
+  text_scale: 0.80                          # gentler text rescale so labels stay legible (not proportional to panel_width_scale)
+  title_height_in: 0.34                     # height reserved for the top per-measure title band
+  legend_height_in: 0.62                    # height reserved for the shared bottom legend
+  left_margin_in: 0.40                      # left margin reserved for the y-axis category labels
+  base_image_dpi: 300                       # DPI used when rasterizing each base panel for compositing
+  forest_point_size: 22                     # small but legible marker override for paired forest panels (small enough to stay secondary to the CI line, big enough that filled vs hollow reads clearly)
+  forest_line_width: 1.6                    # CI line width for paired forest panels (2x thicker than the initial 0.8 — lines must read clearly since markers are near-invisible)
+
+# Label cleaning for model coefficients → publication-ready labels
+label_cleaning:
+  # Treatment labels
+  treatment_map:
+    "treatment[T.Placebo]": "Placebo"
+    "treatment[T.Methylphenidate]": "MPH"
+    "treatmentPlacebo": "Placebo"
+    "treatmentMethylphenidate": "MPH"
+    "treatmentMPH": "MPH"
+  # Mental state labels (from statsmodels bracket notation)
+  mental_state_map:
+    "on-task": "On-task"
+    "about-task": "About-task"
+    "distracted": "Distracted"
+    "deliberate": "Deliberate"
+    "spontaneous": "Spontaneous"
+    "blank": "Blank"
+  # Task labels
+  task_map:
+    "task[T.sartauditiva]": "Auditory SART"
+    "task[T.sartvisual]": "Visual SART"
+    "sartauditiva": "Auditory"
+    "sartvisual": "Visual"
+  # Interaction separator (raw ":" becomes this)
+  interaction_separator: " × "
+  # Effect type → color mapping for stepped forest plots - NPG palette
+  effect_type_colors:
+    treatment: "#4DBBD5"      # Turquoise (NPG)
+    mental_state: "#00A087"  # Teal (NPG)
+    task: "#8491B4"           # Blue lavender (NPG)
+    interaction: "#E64B35"    # Red/coral (NPG)
+    moderator: "#3C5488"     # Navy (NPG)
+    belief: "#91D1C2"        # Mint green (NPG)
+    other: "#7E6148"         # Brown (NPG)
+
+# =============================================================================
+# 📋 SCRIPT-SPECIFIC USAGE SUMMARY
+# =============================================================================
+# 
+# 🐍 SUBJECTIVE PROBE ANALYSIS (subjective_probe_analysis.py):
+# ────────────────────────────────────────────────────────────────────────
+# Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#       mental_state_mapping, depth_map, confidence_map, paths, min_probe_responses,
+#       rt_outlier_method, rt_outlier_threshold, visualization settings
+# 
+# 🐍 OBJECTIVE BEHAVIORAL MARKERS ANALYSIS (objective_behavioral_markers_analysis.py):
+# ────────────────────────────────────────────────────────────────────────
+# Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#       paths, min_probe_responses, rt_outlier_method, rt_outlier_threshold,
+#       aggregation settings (if enabled)
+# 
+# 📊 MULTINOMIAL GEE ANALYSIS (multinomial_gee_analysis.R):
+# ────────────────────────────────────────────────────────────────────────
+# Uses: subjects_range, sessions, tasks, probe_response_order, key_mental_states,
+#       mental_state_mapping, depth_map, confidence_map, paths
+# 
+# 🔧 BEHAVIORAL MARKERS AGGREGATION (aggregate_behavior_by_probe function):
+# ────────────────────────────────────────────────────────────────────────
+# Uses: aggregation settings, global rt_outlier_method and rt_outlier_threshold
+# 
+# 🎯 CONFIGURATION TIPS:
+# ────────────────────────────────────────────────────────────────────────
+# • Modify subjects_range to change which participants are included
+# • Set aggregation.enabled = true to use probe-level aggregation in objective markers
+# • Adjust rt_outlier_threshold if too many/few outliers are being removed
+# • Modify min_probe_responses_per_session to change participant filtering stringency
+# • Colors and visualization settings affect all plots across scripts
+# 
+# 🔄 WORKFLOW:
+# ────────────────────────────────────────────────────────────────────────
+# 1. Run subjective_probe_analysis.py → subjective probe statistics
+# 2. Run objective_behavioral_markers_analysis.py → behavioral markers analysis
+# 3. Run multinomial_gee_analysis.R → statistical modeling
+# 4. (Optional) Enable aggregation for probe-level objective markers
+# ────────────────────────────────────────────────────────────────────────
+
+# =============================================================================
+# 🔄 MARKOV TRANSITION ANALYSIS (12_markov_transitions_analysis.py)
+# =============================================================================
+markov_analysis:
+  # Modes to run. "full" = all probe_response_order states; "binary" = on/off-task
+  state_modes: ["full", "binary"]
+
+  # States that map to "on-task" in binary mode; all others → "off-task"
+  binary_on_task_states: ["on-task", "about-task"]
+
+  # Minimum number of subjects with a non-NaN probability for a (from, to) cell
+  # to include that cell in the LMM. Cells below this threshold are skipped.
+  min_subjects_per_cell: 10
+
+  # Multiple comparison correction
+  correction_method: "bonferroni"
+  correction_alpha: 0.05
+
+  output:
+    dir: Analysis/05_behavioral/outputs/12_markov_transitions
+    figures: Analysis/05_behavioral/outputs/12_markov_transitions/figures
+    stats: Analysis/05_behavioral/outputs/12_markov_transitions/stats

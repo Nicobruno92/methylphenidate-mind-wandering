@@ -1,0 +1,314 @@
+# =============================================================================
+# WANDERING MIND — PERIPHERAL STATISTICS PIPELINE CONFIGURATION
+# =============================================================================
+# Stage 3 of the peripheral physiology pipeline (ECG / EDA / RSP).
+# Input:  data/features/peripheral/features_aggregated.csv
+#         data/features/peripheral/features_timeseries.csv (signal plots)
+#         results/validation_log.json (per-session QA per modality)
+# Output: data/processed/peripheral/unified_probe_data.csv
+#         Analysis/07_peripheral/stats/outputs/{01_peripheral_lmm,02_exploratory,
+#                                            03_signal_plots}/
+#
+# PIPELINE MAPPING:
+# ---------------------------------------------------------------------------
+# 00_prepare_peripheral_dataset.py
+#   Uses: project, subjects_range, sessions, tasks, key_mental_states,
+#         qa_filter, min_probes_per_session
+#
+# 01_peripheral_lmm.py
+#   Uses: output, statistics, markers, key_mental_states, probe_response_order
+#
+# 02_peripheral_signal_plots.py
+#   Uses: output.signal_plots, signal_plots, visualization, marker_modalities
+# ---------------------------------------------------------------------------
+
+# =============================================================================
+# PROJECT PATHS (relative to repo root)
+# =============================================================================
+project:
+  features_root:    data/features/peripheral
+  aggregated_csv:   data/features/peripheral/features_aggregated.csv
+  timeseries_csv:   data/features/peripheral/features_timeseries.csv
+  session_ts_dir:   data/features/peripheral/session_timeseries
+  processed_dir:    data/processed/peripheral
+  treatment_file:   data/data_collection/blinding.csv
+  validation_log:   results/validation_log.json
+
+# =============================================================================
+# EXPERIMENT SETUP
+# =============================================================================
+subjects_range: [1, 43]        # range(start, stop) -> "01", "02", ..., "42"
+sessions:
+  - a
+  - b
+tasks:
+  - sartvisual
+  - sartauditiva
+
+# =============================================================================
+# MENTAL STATE DEFINITIONS
+# =============================================================================
+probe_response_order:
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+
+key_mental_states:
+  - on-task
+  - about-task
+  - distracted
+  - deliberate
+  - spontaneous
+  - blank
+
+# =============================================================================
+# QA FILTER (signal-quality exclusion)
+# Reads results/validation_log.json (per-session, per-modality category:
+# "good"/"bad"). For each marker we know which modality it belongs to
+# (see marker_modalities below) and drop probes whose corresponding modality
+# was flagged as "bad" for that subject/session/task.
+#
+# exclude_on : "none"  -> no QA filtering
+#              "any"   -> drop probes whose marker's modality is bad
+# on_missing : "exclude" or "include" -> behaviour when no QA entry is found.
+# =============================================================================
+qa_filter:
+  exclude_on: "any"
+  on_missing: "exclude"
+
+# Map each marker (and feature column) to its underlying signal modality
+# so the QA filter can decide whether to drop a probe.
+marker_modalities:
+  # ECG / HRV
+  hr_mean:           ecg
+  hrv_rmssd:         ecg
+  hrv_sdnn:          ecg
+  hrv_lf:            ecg
+  hrv_hf:            ecg
+  hrv_lf_hf:         ecg
+  ecg_rate_mean:     ecg
+  ecg_rate_std:      ecg
+  # EDA
+  scl_mean:          eda
+  scl_std:           eda
+  scl_range:         eda
+  scr_mean:          eda
+  scr_max:           eda
+  scr_std:           eda
+  smna_auc:          eda
+  # RESP
+  rsp_rate_mean:     resp
+  rsp_rate_std:      resp
+  rrv_RRV_RMSSD:     resp
+  rrv_RRV_SDBB:      resp
+  rrv_RRV_LFHF:      resp
+
+# =============================================================================
+# PARTICIPANT FILTERING
+# =============================================================================
+min_probes_per_session: 0      # 0 = no probe-count exclusion (harmonised with behavioral, 2026-09-01); not preregistered
+
+# =============================================================================
+# OUTLIER REMOVAL
+# Mirrors Analysis/04_eeg/markers_analysis/config.yaml — zscore global, threshold 3.0.
+# =============================================================================
+outliers:
+  method: "zscore"
+  threshold: 3.0
+  scope: "global"
+  participant_exclusion_sd: 3
+  min_probes_after_removal: 5
+
+# =============================================================================
+# OUTPUT DIRECTORIES
+# =============================================================================
+output:
+  base_dir: Analysis/07_peripheral/stats/outputs
+
+  peripheral_lmm:
+    dir:     Analysis/07_peripheral/stats/outputs/01_peripheral_lmm
+    figures: Analysis/07_peripheral/stats/outputs/01_peripheral_lmm/figures
+    stats:   Analysis/07_peripheral/stats/outputs/01_peripheral_lmm/stats
+
+  peripheral_exploratory:
+    dir:     Analysis/07_peripheral/stats/outputs/02_exploratory
+    figures: Analysis/07_peripheral/stats/outputs/02_exploratory/figures
+    stats:   Analysis/07_peripheral/stats/outputs/02_exploratory/stats
+
+  signal_plots:
+    dir:     Analysis/07_peripheral/stats/outputs/03_signal_plots
+    figures: Analysis/07_peripheral/stats/outputs/03_signal_plots/figures
+
+# =============================================================================
+# STATISTICAL MODELS
+# Mirrors pupil / EEG markers analysis.
+# =============================================================================
+statistics:
+  alpha: 0.05
+  correction_method: bonferroni    # fdr_bh | bonferroni | holm | none
+
+  peripheral_lmm:
+    model: lmm
+    # Stepped formulas (M0 -> M1 -> M2). {measure} replaced at runtime.
+    stepped_formulas:
+      - name: M0_treatment
+        formula: "{measure}_norm ~ treatment + task"
+      - name: M0_mindstate
+        formula: "{measure}_norm ~ mental_state + task"
+      - name: M1_additive
+        formula: "{measure}_norm ~ treatment + mental_state + task"
+      - name: M2_interaction
+        formula: "{measure}_norm ~ treatment * mental_state + task"
+    random_effects: "~1"
+    groups: ID
+    optimizer: powell
+    normalize: "global"        # global z-score across subjects
+    correction_method: bonferroni
+
+# =============================================================================
+# MARKERS
+# Confirmatory: pre-registered (Hypothesis 3 — peripheral physiological).
+#   ECG : Heart Rate (HR) and Heart Rate Variability (HRV, RMSSD)
+#   EDA : tonic (SCL) and phasic (SCR)
+#   RESP: respiration rate and respiration variability (RRV-RMSSD)
+# Exploratory: secondary operationalisations of the same families
+# (frequency-domain HRV, SCL variability, SMNA driver, etc.).
+# =============================================================================
+markers:
+  confirmatory:
+    - name: hr_mean
+      label: "Heart Rate (mean, bpm)"
+      group: ECG
+      unit:  "bpm"
+    - name: hrv_rmssd
+      label: "HRV — RMSSD"
+      group: ECG
+      unit:  "s"
+    - name: scl_mean
+      label: "SCL — Tonic EDA (mean)"
+      group: EDA
+      unit:  "uS"
+    - name: scr_mean
+      label: "SCR — Phasic EDA (mean)"
+      group: EDA
+      unit:  "uS"
+    - name: rsp_rate_mean
+      label: "Respiration Rate (mean)"
+      group: RESP
+      unit:  "rpm"
+    - name: rrv_RRV_RMSSD
+      label: "RRV — RMSSD"
+      group: RESP
+      unit:  "s"
+
+  exploratory:
+    # ECG / HRV — frequency domain & extra time-domain
+    - name: hrv_sdnn
+      label: "HRV — SDNN"
+      group: ECG
+      unit:  "s"
+    - name: hrv_lf
+      label: "HRV — LF power"
+      group: ECG
+      unit:  "ms^2/Hz"
+    - name: hrv_hf
+      label: "HRV — HF power"
+      group: ECG
+      unit:  "ms^2/Hz"
+    - name: hrv_lf_hf
+      label: "HRV — LF/HF ratio"
+      group: ECG
+      unit:  "a.u."
+    - name: ecg_rate_std
+      label: "Heart Rate (std)"
+      group: ECG
+      unit:  "bpm"
+    # EDA
+    - name: scl_std
+      label: "SCL — Tonic EDA (std)"
+      group: EDA
+      unit:  "uS"
+    - name: scl_range
+      label: "SCL — Tonic EDA (range)"
+      group: EDA
+      unit:  "uS"
+    - name: scr_max
+      label: "SCR — Phasic EDA (max)"
+      group: EDA
+      unit:  "uS"
+    - name: scr_std
+      label: "SCR — Phasic EDA (std)"
+      group: EDA
+      unit:  "uS"
+    - name: smna_auc
+      label: "SMNA AUC (cvxEDA driver)"
+      group: EDA
+      unit:  "a.u."
+    # RESP
+    - name: rsp_rate_std
+      label: "Respiration Rate (std)"
+      group: RESP
+      unit:  "rpm"
+    - name: rrv_RRV_SDBB
+      label: "RRV — SDBB"
+      group: RESP
+      unit:  "s"
+    - name: rrv_RRV_LFHF
+      label: "RRV — LF/HF"
+      group: RESP
+      unit:  "a.u."
+
+# =============================================================================
+# VISUALIZATION
+# =============================================================================
+visualization:
+  dpi: 500
+  figure_format:
+    - png
+    - svg
+
+# =============================================================================
+# SIGNAL PLOTS (02_peripheral_signal_plots.py)
+# =============================================================================
+signal_plots:
+  # Pre-probe trajectory window (seconds). Aligned with feature_extraction
+  # which uses a 12 s window before each probe.
+  preprobe:
+    tmin_s: -12.0
+    tmax_s:  0.0
+    n_points: 300
+    edge_tol_s: 0.1            # tolerance for window coverage check
+    coverage_min: 0.9          # min fraction of finite samples to keep epoch
+    # Gaussian smoothing (s) applied to the grand-average for display only.
+    display_smooth_sigma_s: 0.5
+
+  # Continuous time-series channels (from features_timeseries.csv) plotted
+  # for each modality. Each entry maps a column name to a display label.
+  channels:
+    ecg:
+      ecg_rate:      "Heart Rate (bpm)"
+      hrv_rmssd_ts:  "HRV RMSSD (s)"
+    eda:
+      scl:           "SCL — tonic (uS)"
+      scr:           "SCR — phasic (uS)"
+      smna:          "SMNA driver (a.u.)"
+    resp:
+      rsp_rate:      "Respiration Rate (rpm)"
+      rrv_rmssd:     "RRV RMSSD (s)"
+
+  # Mental state colour palette (NPG / ggsci) — shared with pupil/EEG figures.
+  mental_state_colors:
+    on-task:     "#3C5488"
+    about-task:  "#D3B5E5"    # pastel violet — avoid collision with MPH turquoise
+    distracted:  "#E64B35"
+    deliberate:  "#F39B7F"
+    spontaneous: "#91D1C2"
+    blank:       "#B09C85"
+
+  # Treatment palette mirrors the EEG / pupil pipelines.
+  treatment_palette:
+    Placebo:         "#DE237B"
+    Methylphenidate: "#42B9B2"

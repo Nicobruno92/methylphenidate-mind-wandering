@@ -1,0 +1,96 @@
+# =============================================================================
+# WANDERING MIND — PUPIL MARKERS CONFIGURATION
+# =============================================================================
+# Stage 2: Tonic (BPD) and Phasic (EPD) extraction.
+# Input:  Preprocessed PupilData pickles from Stage 1.
+# Output: Feature TSVs under data/features/.
+
+# -----------------------------------------------------------------------------
+# PROJECT SETTINGS
+# -----------------------------------------------------------------------------
+project:
+  # Path to Stage 1 outputs
+  derivatives_root: "../../../../data/derivatives"
+
+  # Target path for extracted features
+  features_root: "../../../../data/features"
+
+  # Global data root (optional fallback)
+  data_root: "../../../../results"
+
+  overwrite: true
+
+# -----------------------------------------------------------------------------
+# SUBJECTS / SESSIONS / TASKS
+# (Null will auto-scan everything in derivatives_root)
+# -----------------------------------------------------------------------------
+subjects: null
+sessions: null
+
+tasks:
+  - "sartvisual"
+  - "sartauditiva"
+
+skip_tasks:
+  - "narrative"
+  - "resting"
+
+# -----------------------------------------------------------------------------
+# EVENT & CONDITION LABELS
+# -----------------------------------------------------------------------------
+events:
+  probe_label: "THOUGHT_PROBE"
+  trial_prefixes:
+    - "go/"
+    - "nogo/"
+
+# -----------------------------------------------------------------------------
+# ERPD VISUALIZATIONS (QA)
+# -----------------------------------------------------------------------------
+erpds:
+  baseline_win: [-300, 0]      # ms for ERPD baseline correction (aligned with EEG evoked baseline)
+  interval: [-300, 1200]       # ms window for ERPD plotting (aligned with EEG evoked epoch)
+
+# -----------------------------------------------------------------------------
+# PROBES (Tonic BPD Calculation)
+# -----------------------------------------------------------------------------
+probes:
+  tmin_ms: -13000              # 13s window: 12s of interest + 1s baseline buffer before
+  tmax_ms: 0
+  bpd_calculation:
+    # pre-registered method: iter_bspline_2
+    method: "envelope_iter_bspline_2"
+    downsample_hz: 10.0        # downsample for Stan/Bayesian model stability
+
+# -----------------------------------------------------------------------------
+# EVOKED (Phasic EPD Calculation)
+# -----------------------------------------------------------------------------
+evoked:
+  response_win: [0, 1200]      # window to search for response peak (aligned with EEG evoked epoch end)
+  epd_calculation:
+    method: "glm"              # General Linear Model
+    downsample_hz: 50.0        # downsample for GLM optimization speed
+    glm_npar: 10.1             # shape parameter (Erlang Gamma)
+    glm_tmax_ms: 930           # time-to-peak (Erlang Gamma)
+
+# -----------------------------------------------------------------------------
+# PREPROCESSING VARIANTS
+# -----------------------------------------------------------------------------
+# Mirror the variants defined in Stage 1's config.  Each variant reads its
+# corresponding `desc-{variant_name}_pupil.pkl` and writes feature TSVs
+# tagged with the same variant name so the two pipelines stay aligned.
+#
+# - "preregistered" : strict preregistered preprocessing (zero-runs only)
+# - "cleaned"       : with GP3-specific artefact cleaning (V-shapes + freezes)
+#
+# To run only one variant, comment out the other.
+# -----------------------------------------------------------------------------
+variants:
+  - name: "preregistered"
+  # Uncomment to also generate the cleaned variant (GP3 artefact cleaning):
+  # - name: "cleaned"
+
+# -----------------------------------------------------------------------------
+# MISC
+# -----------------------------------------------------------------------------
+verbose: true

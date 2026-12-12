@@ -1,0 +1,73 @@
+# Peripheral physiological analysis configuration
+#
+# Environment: conda activate peripherals
+#   Packages: mne 1.12, neurokit2 0.2.13, cvxopt, statsmodels, matplotlib
+#
+# How to run
+# ----------
+# Local (small test, single subject):
+#   conda activate peripherals
+#   python Analysis/07_peripheral/feature_extraction.py --subjects 42
+#
+# Cluster (full dataset, recommended — avoids OOM):
+#   bash Analysis/07_peripheral/run_peripheral_slurm.sh
+#   → submits SLURM array (1 job/subject, 32 GB each) + finalization job
+#   → logs in Analysis/07_peripheral/logs/
+#   → outputs in data/features/peripheral/
+#
+# Pipeline order:
+#   1. feature_extraction.py   → data/features/peripheral/features_aggregated.csv
+#                                 data/features/peripheral/features_timeseries.csv
+#                                 data/features/peripheral/session_timeseries/
+#   2. finalize_peripheral.py  → merges per-subject CSVs (SLURM mode only)
+#   3. time_series_analysis.py → data/figures/peripheral/
+#   4. agg_metrics_drug_mixed_models.py → data/figures/peripheral/drug_mixed_models/
+#
+# Key input files (read-only):
+#   results/epoch_validation_log.json  — per-epoch quality (good/bad per signal)
+#   results/validation_log.json        — per-session quality
+#   data/data_collection/blinding.csv  — treatment assignment
+
+paths:
+  base_dir: "results"                          # relative to project root
+  output_dir: "data/features/peripheral"       # feature CSVs
+  figures_dir: "data/figures/peripheral"       # output figures
+  session_ts_dir: "data/features/peripheral/session_timeseries"
+  blinding_csv: "data/data_collection/blinding.csv"
+  epoch_validation_log: "results/epoch_validation_log.json"
+  session_validation_log: "results/validation_log.json"
+
+feature_extraction:
+  window_sec: 12.0          # seconds pre-probe
+  rrv_window_sec: 30.0
+  hrv_window_sec: 30.0
+  smna_auc_window_sec: 10.0
+  smna_cvxeda_sfreq: 8.0
+
+time_series_analysis:
+  window_sec: 12.0
+  post_sec: 0.0
+  n_points: 300
+
+session_analysis:
+  n_points: 600
+
+# All subjects (for full iteration)
+subjects: [
+  "01","02","03","04","05","06","07","08","09","10",
+  "11","12","13","14","15","16","17","18","19","20",
+  "21","22","23","24","25","26","27","28","29","30",
+  "31","32","33","34","35","36","37","38","39","40",
+  "41","42"
+]
+sessions: ["a", "b"]
+tasks: ["sartauditiva", "sartvisual"]
+
+# Subjects with both validated sessions (validation_log.json) and .fif files.
+# Used by run_peripheral_slurm.sh. Update when new subjects are validated.
+validated_subjects: [
+  "02","04","05","06","07","08","09","10","11","12",
+  "13","14","15","16","17","18","19","20","21","22",
+  "23","25","26","27","28","29","30","31","32","33",
+  "34","35","36","37","38","39","40","41","42"
+]

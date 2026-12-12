@@ -1,0 +1,167 @@
+# =============================================================================
+# Project color palette
+# =============================================================================
+# Single source of truth for figure colors in this repository. Load this file
+# instead of hardcoding hex values, so every figure of the project stays
+# visually consistent.
+#
+#   import sciplot as sp
+#   pal = sp.init(__file__)      # finds (or creates) this file
+#   pal.get("control")           # -> hex
+#   pal.map(df["group"].unique") # -> stable {category: hex}, persisted below
+#
+# Edit freely: assignments under `categories:` are what pin a given group /
+# condition / model to a color across every figure of the paper.
+# =============================================================================
+
+# Active palette. Change to one of the alternatives listed under `available:`
+# (or write your own list) to restyle every figure in the project at once.
+active: npg
+
+# ---------------------------------------------------------------------------
+# Categorical color cycles
+# ---------------------------------------------------------------------------
+available:
+
+  # Observable10 — bright, modern, high separation. Good default.
+  observable10:
+    order:
+      - "#4269D0"   # blue
+      - "#EFB118"   # orange
+      - "#FF725C"   # red
+      - "#6CC5B0"   # cyan
+      - "#3CA951"   # green
+      - "#FF8AB7"   # pink
+      - "#A463F2"   # purple
+      - "#97BBF5"   # light blue
+      - "#9C6B4E"   # brown
+      - "#9498A0"   # gray
+    named:
+      blue:       "#4269D0"
+      orange:     "#EFB118"
+      red:        "#FF725C"
+      cyan:       "#6CC5B0"
+      green:      "#3CA951"
+      pink:       "#FF8AB7"
+      purple:     "#A463F2"
+      light_blue: "#97BBF5"
+      brown:      "#9C6B4E"
+      gray:       "#9498A0"
+
+  # ggsci NPG (Nature Publishing Group) — the classic journal look.
+  npg:
+    order:
+      - "#E64B35"   # coral red
+      - "#4DBBD5"   # cyan
+      - "#00A087"   # teal
+      - "#3C5488"   # dark blue
+      - "#F39B7F"   # salmon
+      - "#8491B4"   # slate blue
+      - "#91D1C2"   # mint
+      - "#DC0000"   # red
+      - "#7E6148"   # brown
+      - "#B09C85"   # taupe
+    named:
+      red:        "#E64B35"
+      cyan:       "#4DBBD5"
+      teal:       "#00A087"
+      blue:       "#3C5488"
+      salmon:     "#F39B7F"
+      slate:      "#8491B4"
+      mint:       "#91D1C2"
+      crimson:    "#DC0000"
+      brown:      "#7E6148"
+      taupe:      "#B09C85"
+
+  # ggsci AAAS (Science).
+  aaas:
+    order:
+      - "#3B4992"
+      - "#EE0000"
+      - "#008B45"
+      - "#631879"
+      - "#008280"
+      - "#BB0021"
+      - "#5F559B"
+      - "#A20056"
+      - "#808180"
+    named:
+      blue:   "#3B4992"
+      red:    "#EE0000"
+      green:  "#008B45"
+      purple: "#631879"
+      teal:   "#008280"
+      gray:   "#808180"
+
+  # Okabe-Ito — the reference colorblind-safe set. Use when accessibility
+  # matters more than brightness (e.g. a figure that must survive grayscale).
+  okabe_ito:
+    order:
+      - "#0072B2"   # blue
+      - "#E69F00"   # orange
+      - "#009E73"   # green
+      - "#CC79A7"   # reddish purple
+      - "#56B4E9"   # sky blue
+      - "#D55E00"   # vermillion
+      - "#F0E442"   # yellow
+      - "#000000"   # black
+    named:
+      blue:     "#0072B2"
+      orange:   "#E69F00"
+      green:    "#009E73"
+      pink:     "#CC79A7"
+      sky:      "#56B4E9"
+      vermilion:  "#D55E00"
+      yellow:   "#F0E442"
+      black:    "#000000"
+
+# ---------------------------------------------------------------------------
+# Continuous colormaps
+# ---------------------------------------------------------------------------
+# Sequential: for magnitudes with a meaningful zero / one-sided quantities.
+# Diverging:  for signed quantities (differences, correlations, t-values).
+#             Always center diverging scales on zero (zmid=0 / cmid=0).
+continuous:
+  sequential: Viridis
+  sequential_alt: Cividis      # colorblind-safe, prints well in grayscale
+  diverging: RdBu              # reverse it so red = positive: reversescale=True
+  diverging_alt: BrBG
+
+# ---------------------------------------------------------------------------
+# Neutral / semantic colors — never tied to a data category
+# ---------------------------------------------------------------------------
+neutral:
+  accent:      "#4269D0"   # default color for a single-series figure
+  baseline:    "#9498A0"   # chance level, permutation null, control reference
+  covariate:   "#9498A0"   # nuisance regressors, non-focal variables
+  ink:         "#2B2B2B"   # axis lines, ticks, text
+  grid:        "#E9E9E9"   # gridlines
+  muted:       "#C9CCD1"   # de-emphasized data
+
+# ---------------------------------------------------------------------------
+# Significance / emphasis encoding (project-wide convention)
+# ---------------------------------------------------------------------------
+# Color encodes WHAT the thing is (group, condition, dimension) — never whether
+# it is significant. Significance is encoded by FILL:
+#   significant     -> filled / solid marker, solid line
+#   non-significant -> hollow marker (white face, colored edge) or dashed line
+# This keeps hue and significance independently readable.
+
+# ---------------------------------------------------------------------------
+# Stable per-category assignments. Auto-appended on first use; edit at will.
+# ---------------------------------------------------------------------------
+categories:
+  Placebo: "#3C5488"
+  Methylphenidate: "#4DBBD5"
+  # Mental-state colors: NPG positional palette (COLORS.values()[:6] in
+  # Analysis/05_behavioral/utils/config.py), matching cross_marker_reversal's
+  # state_palette. about-task is overridden project-wide (CLAUDE.md Sec.7) to
+  # avoid colliding with Methylphenidate's turquoise; deliberate keeps its
+  # canonical NPG navy even though that hex equals Placebo's treatment
+  # color — accepted collision, confirmed with the user 2026-08-25.
+  on-task: "#E64B35"
+  about-task: "#D3B5E5"
+  distracted: "#00A087"
+  deliberate: "#3C5488"
+  spontaneous: "#F39B7F"
+  blank: "#8491B4"

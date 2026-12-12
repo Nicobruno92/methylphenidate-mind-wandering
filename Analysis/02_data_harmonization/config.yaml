@@ -1,0 +1,134 @@
+# =============================================================================
+# WANDERING MIND DATA HARMONIZATION CONFIGURATION
+# =============================================================================
+# This configuration file controls the data harmonization pipeline.
+# Adjust paths and parameters as needed for your setup.
+
+# -----------------------------------------------------------------------------
+# PROJECT SETTINGS
+# -----------------------------------------------------------------------------
+project:
+  # Input data root (where raw XDF files are stored)
+  data_root: "../../results"
+  
+  # Output BIDS root (where harmonized data will be written)
+  bids_root: "../../results"
+  
+  # Dataset name for BIDS description
+  dataset_name: "Wandering Mind EEG Dataset"
+  
+  # Montage file (BC-32 electrode cap)
+  montage: "BC-32.bvef"
+  
+  # Target sampling rate in Hz
+  resample_hz: 250
+  
+  # Power line frequency in Hz (50 for Europe, 60 for Americas)
+  line_freq_hz: 50
+  
+  # Overwrite existing files
+  overwrite: true
+
+# -----------------------------------------------------------------------------
+# SUBJECTS AND SESSIONS
+# -----------------------------------------------------------------------------
+# Leave empty to auto-discover all subjects
+# Or specify a list: ["02", "03", "04"]
+# Or a string: "(02 03 04)"
+subjects: null
+
+# Leave empty to auto-discover sessions per subject
+# Or specify: ["a", "b"]
+sessions: null
+
+# -----------------------------------------------------------------------------
+# TASKS
+# -----------------------------------------------------------------------------
+# Tasks to process
+tasks:
+  - "sartauditiva"
+  - "sartvisual"
+
+# Tasks to skip (even if found in data)
+skip_tasks:
+  - "narrative"
+  - "resting"
+
+# -----------------------------------------------------------------------------
+# MARKER CORRECTION
+# -----------------------------------------------------------------------------
+# Whether to correct marker timings using behavioral data
+correct_markers: true
+
+# Empirical timing corrections (used when stim channel is unavailable)
+marker_correction:
+  auditive_delta: 0.20  # seconds
+  visual_delta: 0.10    # seconds
+
+# -----------------------------------------------------------------------------
+# BAD_REST ANNOTATION
+# -----------------------------------------------------------------------------
+# Mark periods outside task blocks as BAD_rest for exclusion during preprocessing
+bad_rest_annotation:
+  enabled: true
+  block_start_label: "BLOCK_START"
+  block_end_label: "BLOCK_END"
+
+# -----------------------------------------------------------------------------
+# PROBE GAP BAD_REST ANNOTATION
+# -----------------------------------------------------------------------------
+# Mark the period between each thought probe and the first subsequent go/nogo
+# trial as BAD_rest. During this window participants respond verbally, which
+# contaminates the EEG. Disabled by default – enable if your data contains
+# these periods.
+probe_rest_annotation:
+  enabled: true
+  # Prefix used to identify thought-probe annotations
+  probe_label_prefix: "THOUGHT-PROBE"
+
+# -----------------------------------------------------------------------------
+# ANNOTATION HARMONIZATION
+# -----------------------------------------------------------------------------
+# Harmonize event annotations to standardized format
+annotation_harmonization:
+  enabled: true
+  
+  # ONTASK/OFFTASK classification based on thought probe responses
+  # All responses not in ontask_labels will be classified as OFFTASK
+  ontask_labels:
+    - "on-task"
+  
+  # Thought probe content categories (for reference)
+  # These are the possible values for the content dimension:
+  # - on-task: focused on task
+  # - about task: thinking about task but not focused
+  # - distracted: external distraction
+  # - spontaneous: spontaneous mind-wandering
+  # - deliberate: deliberate mind-wandering
+  # - blank: mind blank
+  # - asleep: drowsy/asleep
+  
+  # Confidence levels (Likert scale)
+  confidence_map:
+    "completely confident": 5
+    "very confident": 4
+    "somewhat confident": 3
+    "a little confident": 2
+    "not at all confident": 1
+  
+  # Depth/Immersion levels (Likert scale)
+  depth_map:
+    "completely immersed": 5
+    "very immersed": 4
+    "somewhat immersed": 3
+    "a little immersed": 2
+    "not at all immersed": 1
+
+# -----------------------------------------------------------------------------
+# PROCESSING OPTIONS
+# -----------------------------------------------------------------------------
+# Number of parallel jobs (-1 for all cores, 1 for sequential)
+n_jobs: 1
+
+# Verbose output
+verbose: true

@@ -1,0 +1,499 @@
+# =============================================================================
+# EEG Markers Analysis — Configuration
+# =============================================================================
+# All parameters are defined here. Do not hardcode values in scripts.
+# analysis_type: confirmatory | exploratory
+#   confirmatory  → preregistered hypotheses (P1, P3b, frontal/posterior alpha+theta)
+#   exploratory   → all remaining markers (other ERPs, bands, WSMI, PE, KC)
+# =============================================================================
+
+# ── Paths ────────────────────────────────────────────────────────────────────
+data:
+  features_dir: data/features                         # root for sub-*/ses-*/eeg/junifer_aggregated/
+  treatment_file: data/data_collection/blinding.csv
+  output_base: Analysis/04_eeg/markers_analysis/outputs
+
+# ── Subjects / Sessions / Tasks ──────────────────────────────────────────────
+subjects: null            # null = use all found on disk
+sessions: ["a", "b"]
+tasks: ["sartauditiva", "sartvisual"]
+
+# ── QA filter (preprocessing pass/fail) ──────────────────────────────────────
+# Reads data/derivatives/qa_summary.csv (produced by
+# Analysis/04_eeg/Preprocessing_pipeline_new) and drops probes whose
+# (subject, session, task, epoch_type) preprocessing run was flagged.
+#
+# qa_summary_file : path (relative to repo root) to qa_summary.csv
+#
+# exclude_on      : controls WHICH runs are dropped.  Three forms:
+#       "none"  — no QA filtering (keep everything)
+#       "any"   — drop every run with passed == False (any fail reason)
+#       [list]  — drop only runs whose fail_reasons contains at least one of
+#                 the listed tokens.  Tokens come from the preprocessing
+#                 pipeline's pass_criteria, e.g.:
+#                     max_bad_channels_ratio
+#                     max_bad_epochs_ratio
+#                     variance_budget_exceeded
+#                     too_many_ica_excluded
+#                     low_line_noise_suppression
+#                     no_ocular_ic_detected_with_eog
+#
+# on_missing_qa   : "exclude" → drop probes with no QA record (strict)
+#                   "include" → keep them (permissive)
+#                   Ignored when exclude_on == "none".
+
+qa_filter:
+  qa_summary_file: data/derivatives/qa_summary.csv
+  exclude_on:
+    - max_bad_channels_ratio
+    - max_bad_epochs_ratio
+  on_missing_qa: "exclude"
+
+# ── Mental state mapping (content column in _agg.csv → analysis label) ───────
+mental_state_mapping:
+  on-task: "on-task"
+  about-task: "about-task"
+  distracted: "distracted"
+  deliberate: "deliberate"
+  spontaneous: "spontaneous"
+  blank: "blank"
+
+key_mental_states:
+  - "on-task"
+  - "about-task"
+  - "distracted"
+  - "deliberate"
+  - "spontaneous"
+  - "blank"
+
+reference_mental_state: "on-task"
+reference_treatment: "Placebo"
+
+# ── Marker definitions ────────────────────────────────────────────────────────
+# epoch_type   : evoked | state | sleep
+# column_prefix: base column name in _agg.csv (pattern: {prefix}_{roi}_trimmean)
+# rois         : list of ROI suffixes to average into one scalar value per probe
+# analysis_type: confirmatory | exploratory
+# enabled      : true | false   — set false to skip without removing from config
+
+markers:
+
+  # ── Confirmatory (preregistered) ──────────────────────────────────────────
+  # P1 split by modality: P1_visual analyzed on sartvisual only, P1_auditory on sartauditiva only.
+  # task_filter restricts the sample and removes the task covariate from the formula.
+
+  P1_visual:
+    epoch_type: evoked
+    column_prefix: "P1_visual_mean"
+    rois:
+      - p1_bilateral          # O1, P7, O2, P8 — bilateral, definido en junifer/2.aggregate_probes/config.yaml
+    task_filter: ["sartvisual"]   # visual ERP — only present in visual SART
+    analysis_type: confirmatory
+    enabled: true
+
+  P1_auditory:
+    epoch_type: evoked
+    column_prefix: "P1_auditory_mean"
+    rois:
+      - frontocentral_midline
+    task_filter: ["sartauditiva"]  # auditory ERP — only present in auditory SART
+    analysis_type: confirmatory
+    enabled: true
+
+  P3b:
+    epoch_type: evoked
+    column_prefix: "P3b_mean"
+    rois:
+      - centroparietal_midline
+    analysis_type: confirmatory
+    enabled: true
+
+  # Preregistered window (preregistration.md:221-223): 5 discrete go-correct
+  # trial-locked epochs preceding each probe (~12s total; the "2.4s per
+  # epoch" in the prereg text is 12s/5 trials — i.e. the SART inter-trial
+  # spacing, not a distinct epoch duration). These are the SAME evoked
+  # epochs already used for P1/P3b (tmin=-0.3, tmax=1.2,
+  # Preprocessing_pipeline_new/config.yaml:132-134), aggregated across the
+  # 5 pre-probe epochs. Switched from epoch_type: state (10 overlapping 3s
+  # mini-epochs over a fixed 12s window, decoupled from trial boundaries)
+  # to epoch_type: evoked 2026-08-28 to match this design — see
+  # PAPER_PIPELINE_REPORT.md for the compliance history.
+  frontal_theta:
+    epoch_type: evoked
+    column_prefix: "psd_bands_theta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz — canónico para frontal theta (Smallwood, Klimesch)
+    analysis_type: confirmatory
+    enabled: true
+
+  posterior_theta:
+    epoch_type: evoked
+    column_prefix: "psd_bands_theta_mean"
+    rois:
+      - posterior_left
+      - posterior_right
+      - posterior_midline
+    analysis_type: confirmatory
+    enabled: true
+
+  # force_additive: frontal_alpha's own M2_interaction win is a diffuse
+  # LRT-level effect with no single significant interaction coefficient
+  # (see PAPER_PIPELINE_REPORT.md) — pinned to M1_additive for
+  # signal_combined figures (make_signal_combined_plot.py) so both alpha
+  # markers render with the same, more legible additive layout.
+  frontal_alpha:
+    epoch_type: evoked
+    column_prefix: "psd_bands_alpha_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+    analysis_type: confirmatory
+    enabled: true
+    force_additive: true
+
+  posterior_alpha:
+    epoch_type: evoked
+    column_prefix: "psd_bands_alpha_mean"
+    rois:
+      - posterior_left
+      - posterior_right
+      - posterior_midline
+    analysis_type: confirmatory
+    enabled: true
+    force_additive: true
+
+  # Theta/beta ratio: preregistered — frontal and posterior ROIs.
+  # Computed as mean(theta_ROIs) / mean(beta_ROIs) per probe.
+  frontal_theta_beta_ratio:
+    epoch_type: evoked
+    marker_type: ratio
+    numerator_prefix: "psd_bands_theta_mean"
+    denominator_prefix: "psd_bands_beta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz — mismo coverage que frontal_theta y frontal_beta
+    analysis_type: confirmatory
+    enabled: true
+
+  posterior_theta_beta_ratio:
+    epoch_type: evoked
+    marker_type: ratio
+    numerator_prefix: "psd_bands_theta_mean"
+    denominator_prefix: "psd_bands_beta_mean"
+    rois:
+      - posterior_left
+      - posterior_right
+      - posterior_midline
+    analysis_type: confirmatory
+    enabled: true
+
+  # ── Exploratory ────────────────────────────────────────────────────────────
+  # analyze_per_roi: true → run one additional LMM per ROI (same stepped
+  # M0/M1/M2 approach) saved under outputs/exploratory/per_roi/.
+  # Disabled by default; enable selectively for markers of interest.
+
+  N1_visual:
+    epoch_type: evoked
+    column_prefix: "N1_visual_mean"
+    rois:
+      - p1_bilateral          # O1, P7, O2, P8 — bilateral, definido en junifer/2.aggregate_probes/config.yaml
+    task_filter: ["sartvisual"]   # visual ERP — only present in visual SART
+    analysis_type: exploratory
+    enabled: true
+    analyze_per_roi: false
+
+  N1_auditory:
+    epoch_type: evoked
+    column_prefix: "N1_auditory_mean"
+    rois:
+      - frontocentral_midline
+    task_filter: ["sartauditiva"]  # auditory ERP — only present in auditory SART
+    analysis_type: exploratory
+    enabled: true
+    analyze_per_roi: false
+
+  P2_visual:
+    epoch_type: evoked
+    column_prefix: "P2_visual_mean"
+    rois:
+      - occipital_posterior
+    task_filter: ["sartvisual"]   # visual ERP — only present in visual SART
+    analysis_type: exploratory
+    enabled: true
+
+  P2_auditory:
+    epoch_type: evoked
+    column_prefix: "P2_auditory_mean"
+    rois:
+      - frontocentral_midline
+    task_filter: ["sartauditiva"]  # auditory ERP — only present in auditory SART
+    analysis_type: exploratory
+    enabled: true
+
+  P3a:
+    epoch_type: evoked
+    column_prefix: "P3a_mean"
+    rois:
+      - frontocentral_midline
+    analysis_type: exploratory
+    enabled: true
+
+  frontal_delta:
+    epoch_type: state
+    column_prefix: "psd_bands_delta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+    analysis_type: exploratory
+    enabled: true
+
+  frontal_beta:
+    epoch_type: state
+    column_prefix: "psd_bands_beta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+    analysis_type: exploratory
+    enabled: true
+
+  posterior_beta:
+    epoch_type: state
+    column_prefix: "psd_bands_beta_mean"
+    rois:
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  frontal_gamma:
+    epoch_type: state
+    column_prefix: "psd_bands_gamma_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+    analysis_type: exploratory
+    enabled: true
+
+  wsmi_theta:
+    epoch_type: state
+    column_prefix: "wsmi_theta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - central_left
+      - central_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  wsmi_alpha:
+    epoch_type: state
+    column_prefix: "wsmi_alpha_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - central_left
+      - central_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  wsmi_beta:
+    epoch_type: state
+    column_prefix: "wsmi_beta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - central_left
+      - central_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  PE_theta:
+    epoch_type: state
+    column_prefix: "PE_theta_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  PE_alpha:
+    epoch_type: state
+    column_prefix: "PE_alpha_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  kolmogorov_complexity:
+    epoch_type: state
+    column_prefix: "kolmogorov_complexity_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - central_left
+      - central_right
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  msf:
+    epoch_type: state
+    column_prefix: "per_channel_msf_psdsummary_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+  sef95:
+    epoch_type: state
+    column_prefix: "per_channel_sef95_psdsummary_mean"
+    rois:
+      - frontal_left
+      - frontal_right
+      - frontal_midline    # Fz
+      - posterior_left
+      - posterior_right
+    analysis_type: exploratory
+    enabled: true
+
+# ── Signal-combined pairs (shared topography) ─────────────────────────────────
+# Marker pairs that read the same underlying full-head column (column_prefix,
+# or numerator/denominator for ratio markers) and differ only in the ROI
+# averaged into the raincloud/forest. make_signal_combined_plot.py renders ONE
+# shared topo strip for each pair instead of two duplicated ones — both
+# markers' ROI electrodes are highlighted on it in distinct colors.
+signal_combined_pairs:
+  - [frontal_alpha, posterior_alpha]
+  - [frontal_theta, posterior_theta]
+  - [frontal_beta, posterior_beta]
+  - [frontal_theta_beta_ratio, posterior_theta_beta_ratio]
+
+# ── Slide variants of the paired signal_combined figures ──────────────────────
+# Extra shapes written NEXT TO the default figure (never replacing it) as
+# signal_combined_pair_<a>_<b>_<name>.{png,svg}. height_scale multiplies the
+# base panel height (default figure: 2.0); panel_width_scale/text_scale as in
+# paired_plot_style.
+paired_plot_variants:
+  - {name: square, height_scale: 1.7, panel_width_scale: 0.45, text_scale: 0.85}
+  - {name: wide,   height_scale: 1.35, panel_width_scale: 0.55, text_scale: 0.85}
+
+# ── Slide variant of the single-marker signal_combined figures ────────────────
+# Written next to the default as signal_combined_<marker>_<name>.{png,svg}.
+# base_width_scale widens the raincloud+forest panel; height_scale_topo /
+# height_scale_erp replace STATE_FIG_HEIGHT_SCALE (2.0) / ERP_FIG_HEIGHT_SCALE (1.35).
+signal_single_variants:
+  - {name: wide, base_width_scale: 1.75, height_scale_topo: 1.35, height_scale_erp: 1.0}
+
+# ── Statistical model ─────────────────────────────────────────────────────────
+model:
+  type: lmm
+  random_effects: "~1"
+  groups: "subject"
+  optimizer: "powell"
+  normalize: "global"      # global z-score across all subjects; preserves between-subject variance for the random intercept
+  min_observations: 20     # skip marker if fewer observations after filtering
+  min_probes_per_session: 0  # 0 = no probe-count exclusion (harmonised with behavioral, 2026-09-01); not preregistered
+  # M3 step: extends M2 with task moderation terms (treatment:task + mental_state:task).
+  # Always fitted in the combined analysis and marked exploratory in LRT output.
+  # If the design matrix is rank-deficient, M3 is skipped automatically.
+  #
+  # stratify_by_task: also run M0→M2 separately per task (no task covariate).
+  # Outputs saved under outputs/{confirmatory|exploratory}/per_task/{task_name}/.
+  # Normalization remains global (same reference distribution as combined model).
+  stratify_by_task: true
+
+# ── Outlier detection ─────────────────────────────────────────────────────────
+# Probe-level outliers are detected and removed before model fitting.
+#
+# method  : iqr | zscore | modified_zscore | none
+#           iqr             — Tukey fence: Q1 - k*IQR, Q3 + k*IQR (k = threshold)
+#           zscore          — |z| > threshold (computed within scope)
+#           modified_zscore — |0.6745*(x-median)/MAD| > threshold (robust)
+#           none            — no probe-level removal
+#
+# scope   : within_subject — statistics computed separately per subject
+#           global         — statistics computed over the full sample
+#
+# participant_exclusion_sd : float | null
+#   After probe-level removal, exclude participants whose subject-mean marker
+#   value deviates more than N SDs from the grand mean. Set null to disable.
+#
+# min_probes_after_removal : int
+#   Skip a participant if they have fewer than this many probes remaining
+#   after outlier removal.
+
+outliers:
+  method: "zscore"                  # iqr | zscore | modified_zscore | none
+  threshold: 3.0                  # IQR multiplier (if iqr) or SD/MAD threshold
+  scope: "global"                  # within_subject | global
+  participant_exclusion_sd: 3  # set null to disable participant-level exclusion
+  min_probes_after_removal: 5     # minimum probes required to keep a participant
+
+# ── Multiple comparison correction ────────────────────────────────────────────
+# Pool restricted to meaningful predictors (treatment, mental_state, task,
+# interaction) — Intercept and Group Var are excluded from the pool.
+# Correction applied separately within each model step (M0, M1, M2).
+correction:
+  method: "bonferroni"
+  alpha: 0.05
+
+# ── Visualization ─────────────────────────────────────────────────────────────
+visualization:
+  dpi: 500
+  treatment_palette:
+    - "#DE237B"    # Placebo
+    - "#42B9B2"    # Methylphenidate
+  effect_colors:
+    treatment:    "#42B9B2"
+    mental_state: "#9AC529"
+    task:         "#888888"
+    interaction:  "#F38A31"
+    other:        "#666666"
+
+  # Mental state colors — must match Analysis/05_behavioral/utils/config.py COLORS order.
+  mental_state_colors:
+    on-task:     "#E64B35"
+    about-task:  "#D3B5E5"    # pastel violet — overridden to avoid collision with MPH turquoise
+    distracted:  "#00A087"
+    deliberate:  "#3C5488"
+    spontaneous: "#F39B7F"
+    blank:       "#8491B4"
+
+  # NPG treatment colors — match CLAUDE.md global rule
+  treatment_colors:
+    Methylphenidate: "#4DBBD5"
+
+  # ── Paired plot styling (e.g., frontal/posterior alpha, theta side-by-side) ──
+  # These control the layout and typography of paired signal_combined figures.
+  # All dimensions in inches unless noted. Reusable across future paired plots.
+  paired_plot_style:
+    panel_width_scale: 0.38         # ratio of original canvas width (narrower → more space for topos)
+    text_scale: 0.80                # font size ratio (gentler than panel_width_scale for legibility)
+    title_height_in: 0.34           # "Frontal" / "Posterior" header band height
+    legend_height_in: 0.20          # ROI-only bottom band; treatment/mental-state legend removed as redundant with row labels
+    left_margin_in: 0.40            # left margin for rotated Y-axis labels ("Treatment"/"Mental state")
+    blank_margin_trim_px: 3         # pixels to keep as buffer after trimming blank edges
+    Placebo:         "#3C5488"

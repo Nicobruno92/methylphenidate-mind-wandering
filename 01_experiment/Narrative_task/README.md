@@ -1,0 +1,4 @@
+# Narrative Listening Task
+The [Narrative Listening Task (NLT)](narrative_attention_experiment.py) consists of listening to a narrative entitled "Un día cualquiera" (An Ordinary Day) by Hebe Uhart, performed by Mónica Cabrera and produced by Audioteca. Participants underwent 15 trials, each lasting around 1 minute (ranging from 56s to 82s), where they listened to segments of the narrative through headphones. Each auditory stimulus was controlled for precise onset and offset timing using the PsychoPy software (Peirce, 2007) integrated with the Psychtoolbox audio library to ensure minimal audio delay.
+
+Participants were instructed to merely focus on the narrative while fixating inside a Kanizsa square. Throughout the experiment, thought probes (see Thought Probes) were intermittently presented to assess the participants' attention and immersion in the narrative. 

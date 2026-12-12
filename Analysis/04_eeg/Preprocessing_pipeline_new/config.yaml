@@ -1,0 +1,247 @@
+# =============================================================================
+# DETERMINISTIC EEG PREPROCESSING PIPELINE CONFIGURATION
+# =============================================================================
+# This pipeline is designed for scientific replicability - no fallback methods.
+# All operations use exactly one specified method with fixed random seeds.
+# Changes to parameters will affect reproducibility.
+# =============================================================================
+
+# =============================================================================
+# 1. PROJECT CONFIGURATION AND DATA PATHS
+# =============================================================================
+project:
+  dataset_name: "Wandering Mind EEG Dataset"
+  data_root: "../../../results"  # input location (harmonized BIDS data)
+  bids_root: "../../../results"  # BIDS raw root (same as input)
+  raw_root: "../../../results"   # BIDS raw root
+  derivatives_root: "../../../data/derivatives"  # derivatives output root
+  brainvision_pattern: "sub-*_ses-*_task-{task}_eeg.vhdr"
+  montage: "../../02_data_harmonization/utils/BC-32.bvef"  # BC-32 electrode cap montage
+  bids_compliance_module: "../../02_data_harmonization/utils/bids_compliance_harmonized.py"
+  line_freq_hz: 50
+  overwrite: true
+
+# Subjects and tasks to process
+# Leave null to auto-discover from BIDS structure, or specify list: ["02", "03", "04"]
+subjects: null
+# Sessions to process (null = auto-discover)
+sessions: null
+# Tasks matching harmonization pipeline output
+tasks: ["sartauditiva", "sartvisual"]
+
+
+# =============================================================================
+# 2. BAD_REST SEGMENT HANDLING
+# =============================================================================
+# BAD_rest segments are annotated during data harmonization for periods
+# outside task blocks (BLOCK_START/BLOCK_END). Dropping them early prevents
+# rest periods from contaminating ASR, PyPREP, or ICA.
+bad_rest:
+  drop_before_processing: true  # Drop BAD_rest segments before any processing
+  label: "BAD_rest"             # Annotation label to identify rest segments
+
+# =============================================================================
+# 3. INITIAL PROCESSING PARAMETERS
+# =============================================================================
+notch_freqs: [50, 100]  # line noise removal frequencies
+avg_ref_projector: true  # apply average reference
+
+# =============================================================================
+# 3. ARTIFACT SUBSPACE RECONSTRUCTION (ASR)
+# =============================================================================
+# Optional ASR step applied before PyPREP bad channel detection
+# Helps reduce high-amplitude artifacts in the data
+asr:
+  apply: false             # set true to enable ASR
+  cutoff: 3.0              # SD cutoff for artifact detection (lower=stricter)
+  blocksize: null          # block size in samples (null=auto: 0.5s worth)
+  win_len: 0.5             # calibration window length in seconds
+  win_overlap: 0.66        # calibration window overlap fraction
+  max_dropout_fraction: 0.1  # max fraction of channels to drop per window
+  method: euclid           # ASR method: 'euclid' or 'riemann'
+
+# =============================================================================
+# 4. BAD CHANNEL DETECTION (PYPREP)
+# =============================================================================
+pyprep:
+  ransac: true      # use RANSAC for bad channel detection
+  channel_wise: true # channel-wise detection
+  do_detrend: true  # detrend before detection
+
+# Optional light prefilter applied ONLY for bad-channel detection (PyPREP)
+# This helps avoid over-flagging frontal channels dominated by slow drifts
+# and strong blinks. The original Raw remains unfiltered for downstream steps.
+pyprep_prefilter:
+  apply: true     # set true to enable
+  l_freq: 0.5      # e.g., 0.5–40 Hz
+  h_freq: 45
+
+# Optional quick ICA on a copy before bad-channel detection
+# Helps reduce frontal over-flagging by removing ocular/muscle on the fly
+pyprep_pre_ica:
+  apply: true
+  method: fastica          # fast and deterministic
+  n_components: 0.95       # proportion of variance
+  max_iter: 200            # fewer iterations for speed
+  filters: { l_freq: 1.0, h_freq: 40 }
+  eog_channels: [IO]  # IO channel from BC-32 montage (infraorbital EOG)
+  muscle_threshold: 0.7
+
+# =============================================================================
+# 5. FILTERING PARAMETERS
+# =============================================================================
+filters:
+  ica: {l_freq: 1, h_freq: 35}      # Filter for ICA fitting (same as analysis)
+  analysis: {l_freq: 0.5, h_freq: 45}   # Filter for evoked analysis
+
+# =============================================================================
+# 6. ICA PARAMETERS
+# =============================================================================
+ica:
+  method: picard        # Single deterministic method: 'picard', 'infomax', or 'fastica'
+  n_components: null    # Number of components (proportion of variance) if null all PCA components up to the data rank
+  max_iter: 1000        # Explicit iteration limit for reproducibility
+  random_state: 42      # Random seed for reproducibility
+
+# ICA component classification and exclusion (variance-based system)
+ica_selection:
+  # Base probability thresholds (adjusted upward by component variance)
+  iclabel_prob_min: 0.60          # Base minimum probability for ICLabel artifacts
+  muscle_threshold: 0.85          # Base threshold for muscle/ICM detection
+
+  # Pattern matching bonus (added to ICLabel score if detected by EOG/muscle)
+  pattern_bonus: 0.30              # +30% score bonus for pattern matching confirmation
+                                   # Makes detection more confident when multiple methods agree
+  
+  # Variance-based penalty system
+  variance_penalty_factor: 0.5     # Threshold increase per unit of variance
+                                   # Example: 10% variance → +0.05 to threshold
+
+  # Maximum threshold cap (prevents impossible thresholds for high-variance ICs)
+  max_threshold_cap: 0.95          # Adjusted threshold cannot exceed this value
+  
+  # Maximum variance budget (absolute excluded variance fraction of total)
+  max_excluded_variance_ratio: 0.90  # Fraction of total variance allowed to be excluded
+                                     # Example: 0.40 means up to 40% of total variance may be excluded
+
+  
+# =============================================================================
+# 7. EPOCHING PARAMETERS
+# =============================================================================
+# Evoked epochs (event-related)
+epochs_evoked:
+  tmin: -0.3           # Start time relative to event (seconds)
+  tmax: 1.2         # End time relative to event (seconds)
+  baseline: [-0.3, 0]  #[-0.2, 0]  # Baseline correction window
+
+evoked_filter_go_nogo_only: true  # Only include go/nogo events for evoked analysis
+
+# Coarse epoch rejection threshold (applied before AutoReject)
+# This catches extremely noisy epochs; fine-tuning is done by AutoReject
+# Set high thresholds to only reject the worst artifacts
+epoch_reject_threshold:
+  eeg: 0.0005  # 500 µV (500e-6 V) peak-to-peak for EEG channels (very permissive)
+
+# State windows (pre-probe analysis)
+state_windows:
+  pre_probe_s: 12                    # Duration before probe (seconds)
+  mini_epoch_s: 3                    # Mini-epoch duration (seconds)
+
+state_windows_overlap_s: 2.0  # Overlap between state windows (seconds)
+
+# Sleep windows (long pre-probe epochs)
+sleep_windows:
+  pre_probe_s: 20                    # Duration before probe for sleep epochs (seconds)
+  reject_by_annotation: false        # Whether to reject epochs overlapping with bad annotations
+
+# Additional processing
+use_csd: false        # Compute current source density
+                      # CSD is computed after ICA cleaning on artifact-removed data
+                      # and saved as a separate derivative for spatial analysis.
+                      # This follows MNE best practices for CSD on clean data.
+
+# =============================================================================
+# 8. ARTIFACT REJECTION (AUTOREJECT)
+# =============================================================================
+autoreject:
+  cv: 10           # Cross-validation folds
+  random_state: 42 # Random seed for reproducibility
+  n_jobs: -1        # Parallel jobs
+  # Parámetros menos estrictos para AutoReject
+  thresh_method: bayesian_optimization   # opciones: 'bayesian_optimization', 'random_search'
+  n_interpolate: [1,2,4,8,16]
+  n_consensus: [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]  # Higher consensus = more permissive (0.7 selected is reasonable)
+  picks: null  # picks_eeg will be used from pipeline (excludes REF/EXG/EOG)
+
+reject_threshold_uv: 150  # Manual rejection threshold (microvolts)
+
+# =============================================================================
+# 9. THOUGHT PROBE ANALYSIS PARAMETERS
+# =============================================================================
+# Thresholds for binarizing thought probe dimensions
+thought_thresholds:
+  onoff: 50       # On-task vs off-task threshold
+  selfother: 50   # Self vs other threshold
+  valence: 50     # Valence threshold
+  time: 50        # Temporal focus threshold
+  confidence: 50  # Confidence threshold
+  average: 50     # Average threshold
+
+# =============================================================================
+# 9. QUALITY ASSESSMENT (QA) PARAMETERS
+# =============================================================================
+# Frequency bands for QA analysis
+qa_bands:
+  line: [48, 52]      # Line noise band
+  emg: [30, 80]       # EMG/muscle activity band
+  blink_low: [1, 4]   # Low-frequency blink artifacts
+
+# QA thresholds for pass/fail criteria
+qa_thresholds:
+  max_bad_epochs_ratio: 0.35           # Maximum ratio of rejected epochs
+  min_line_noise_db_improvement: 3.0   # Minimum line noise reduction (dB)
+  max_bad_channels_ratio: 0.20         # Maximum ratio of bad channels
+  max_annot_dropped_epochs_ratio: 0.50 # Maximum ratio of annotation-dropped epochs
+  # Minimum absolute epoch count required after AR + drop_bad. The rejection
+  # ratio alone can let through recordings with very few epochs total
+  # (e.g., n_epochs=1 with 0% AR rejection still passes), which are not
+  # statistically usable. These thresholds catch that case explicitly per
+  # epoch_type. SCIENTIFIC DECISION: tune to your task. Defaults below are
+  # conservative placeholders chosen to flag the obvious empirical outliers
+  # in this dataset (evoked n=1,7,40 / state n=8,12 / sleep n=1).
+  min_epochs_kept:
+    evoked: 30
+    state: 10
+    sleep: 3
+
+# =============================================================================
+# 10. PASS/FAIL CRITERIA
+# =============================================================================
+# Pass/Fail criteria for preprocessing (controls inclusion in next steps)
+# A subject-task will be marked as failed if ANY flag in `fail_on_flags` is present.
+# If `require_all_flags_absent` is true, then the presence of ANY flag causes failure
+# regardless of `fail_on_flags` content.
+pass_criteria:
+  fail_on_flags: [
+    "max_bad_channels_ratio",
+    "max_bad_epochs_ratio",
+    "max_annot_dropped_epochs_ratio",
+    "variance_budget_exceeded",  # ICA variance budget was exceeded
+    "ocular_ic_required",
+    "min_epochs_kept"            # Recording has too few epochs after AR (per epoch_type)
+  ]
+  require_all_flags_absent: false
+
+# =============================================================================
+# 11. OUTPUT FILE NAMING
+# =============================================================================
+# Derivative description names for BIDS compliance
+names:
+  raw_clean_desc: icaClean  # Clean raw data after ICA
+  csd_desc: csd            # Current source density data
+  ica_desc: ica            # ICA decomposition
+  evoked_desc: evoked      # Evoked epochs
+  state_desc: state        # State epochs
+  sleep_desc: sleep        # Sleep (long pre-probe) epochs
+
+
