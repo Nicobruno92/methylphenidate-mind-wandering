@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it using the metadata below."
+title: "Methylphenidate and mind-wandering: analysis code"
+type: software
+license: MIT
+repository-code: "https://github.com/Nicobruno92/methylphenidate-mind-wandering"
+abstract: "Experiment and analysis code for the preregistered, double-blind, crossover study of methylphenidate (20 mg) versus placebo on mind-wandering in healthy adults (EEG, pupil, gaze, ECG, EDA and respiration). Code only: participant-level data are not included."
+authors:
+  - {family-names: Bruno, given-names: Nicolás, orcid: "https://orcid.org/0000-0001-8822-8146"}
+  - {family-names: Pratto, given-names: Antonella}
+  - {family-names: Rozenberg, given-names: Nicolás, orcid: "https://orcid.org/0009-0002-9835-0123"}
+  - {family-names: D'Amelio, given-names: Tomás, orcid: "https://orcid.org/0000-0001-7947-2024"}
+  - {family-names: Cavanna, given-names: Federico, orcid: "https://orcid.org/0000-0001-8135-6479"}
+  - {family-names: Piccinini, given-names: Juan Ignacio, orcid: "https://orcid.org/0000-0003-2110-5912"}
+  - {family-names: Muller, given-names: Stephanie, orcid: "https://orcid.org/0009-0007-3137-6958"}
+  - {family-names: de la Fuente, given-names: Laura Alethia, orcid: "https://orcid.org/0000-0002-5689-1709"}
+  - {family-names: Inchauspe, given-names: Jeremías, orcid: "https://orcid.org/0009-0000-6919-7567"}
+  - {family-names: Pallavicini, given-names: Carla, orcid: "https://orcid.org/0000-0001-9589-7735"}
+  - {family-names: Sitt, given-names: Jacobo, orcid: "https://orcid.org/0000-0002-3878-4846"}
+  - {family-names: Valero-Cabré, given-names: Antoni, orcid: "https://orcid.org/0000-0002-5033-2279"}
+  - {family-names: Tagliazucchi, given-names: Enzo, orcid: "https://orcid.org/0000-0003-0421-9993"}

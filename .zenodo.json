@@ -1,0 +1,26 @@
+{
+  "title": "Methylphenidate and mind-wandering: analysis code",
+  "upload_type": "software",
+  "description": "Experiment and analysis code for the preregistered, double-blind, crossover study of methylphenidate (20 mg) versus placebo on mind-wandering in healthy adults (EEG, pupil, gaze, ECG, electrodermal activity and respiration). Code only: raw recordings and participant-level data are not included. Preregistration: https://doi.org/10.17605/OSF.IO/RZBV8.",
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": ["mind-wandering", "methylphenidate", "EEG", "pupillometry", "experience sampling", "preregistered"],
+  "creators": [
+    {"name": "Bruno, Nicolás", "orcid": "0000-0001-8822-8146"},
+    {"name": "Pratto, Antonella"},
+    {"name": "Rozenberg, Nicolás", "orcid": "0009-0002-9835-0123"},
+    {"name": "D'Amelio, Tomás", "orcid": "0000-0001-7947-2024"},
+    {"name": "Cavanna, Federico", "orcid": "0000-0001-8135-6479"},
+    {"name": "Piccinini, Juan Ignacio", "orcid": "0000-0003-2110-5912"},
+    {"name": "Muller, Stephanie", "orcid": "0009-0007-3137-6958"},
+    {"name": "de la Fuente, Laura Alethia", "orcid": "0000-0002-5689-1709"},
+    {"name": "Inchauspe, Jeremías", "orcid": "0009-0000-6919-7567"},
+    {"name": "Pallavicini, Carla", "orcid": "0000-0001-9589-7735"},
+    {"name": "Sitt, Jacobo", "orcid": "0000-0002-3878-4846"},
+    {"name": "Valero-Cabré, Antoni", "orcid": "0000-0002-5033-2279"},
+    {"name": "Tagliazucchi, Enzo", "orcid": "0000-0003-0421-9993"}
+  ],
+  "related_identifiers": [
+    {"identifier": "10.17605/OSF.IO/RZBV8", "relation": "isSupplementTo", "scheme": "doi"}
+  ]
+}
